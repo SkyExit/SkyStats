@@ -170,4 +170,22 @@ class StatsServiceTest {
             verify(live, times(2)).read(eq(player), any());
         }
     }
+
+    @Test void snapshotFallsBackToDiskWhenAnOnlinePlayerDisconnectsDuringRead() throws Exception {
+        UUID connectedId = UUID.randomUUID(), disconnectedId = UUID.randomUUID(), offlineId = UUID.randomUUID();
+        file(connectedId, 10); file(disconnectedId, 200); file(offlineId, 300);
+        Player connected = mock(Player.class); when(connected.getUniqueId()).thenReturn(connectedId); when(connected.getName()).thenReturn("Connected");
+        Player disconnected = mock(Player.class); when(disconnected.getUniqueId()).thenReturn(disconnectedId); when(disconnected.getName()).thenReturn("Disconnected");
+        when(live.read(eq(connected), any())).thenReturn(CompletableFuture.completedFuture(new PlayerStats(connectedId, "Connected", Map.of(STONE, 50L))));
+        when(live.read(eq(disconnected), any())).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Player disconnected during live statistics read")));
+        try (StatsService service = service(1000)) {
+            service.joined(connected);
+            service.joined(disconnected);
+            Snapshot snapshot = service.snapshot(false).get(3, TimeUnit.SECONDS);
+            assertEquals(550, snapshot.total(STONE));
+            assertEquals(50, snapshot.players().get(connectedId).value(STONE));
+            assertEquals(200, snapshot.players().get(disconnectedId).value(STONE));
+            assertEquals(300, snapshot.players().get(offlineId).value(STONE));
+        }
+    }
 }

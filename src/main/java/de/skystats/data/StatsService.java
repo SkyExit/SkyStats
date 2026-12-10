@@ -61,10 +61,22 @@ public final class StatsService implements AutoCloseable {
         Map<UUID, Player> capturedOnline = Map.copyOf(online);
         inFlight = compute(this::readDisk).thenCompose(disk -> {
             Map<UUID, CompletableFuture<PlayerStats>> pending = new HashMap<>();
-            capturedOnline.forEach((uuid, player) -> pending.put(uuid, readLive(uuid, player, disk.players.get(uuid))));
+            capturedOnline.forEach((uuid, player) -> {
+                PlayerStats diskPlayer = disk.players.get(uuid);
+                pending.put(uuid, readLive(uuid, player, diskPlayer).handle((stats, error) -> {
+                    if (error == null) return stats;
+                    if (closed) throw new CancellationException("Statistics service stopped");
+                    Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                    logger.warning("Falling back to disk statistics for " + uuid + ": " + cause.getMessage());
+                    return diskPlayer;
+                }));
+            });
             return CompletableFuture.allOf(pending.values().toArray(CompletableFuture[]::new))
                     .orTimeout(timeoutSeconds, TimeUnit.SECONDS).thenApplyAsync(ignored -> {
-                        pending.forEach((uuid, result) -> disk.players.put(uuid, result.join()));
+                        pending.forEach((uuid, result) -> {
+                            PlayerStats stats = result.join();
+                            if (stats != null) disk.players.put(uuid, stats);
+                        });
                         checkDatasetLimit(disk.players);
                         Snapshot snapshot = Snapshot.aggregate(disk.players, disk.warnings);
                         names.publish(disk.players.keySet());

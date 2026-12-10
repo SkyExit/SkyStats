@@ -357,15 +357,19 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         try {
             try {
                 Object profile = SkullMeta.class.getMethod("getOwnerProfile").invoke(meta);
-                if (profile == null) return false;
-                Object textures = Class.forName("org.bukkit.profile.PlayerProfile").getMethod("getTextures").invoke(profile);
-                return Class.forName("org.bukkit.profile.PlayerTextures").getMethod("getSkin").invoke(textures) != null;
-            } catch (NoSuchMethodException ignored) {
+                if (profile != null) {
+                    Object textures = Class.forName("org.bukkit.profile.PlayerProfile").getMethod("getTextures").invoke(profile);
+                    if (Class.forName("org.bukkit.profile.PlayerTextures").getMethod("getSkin").invoke(textures) != null) return true;
+                }
+            } catch (NoSuchMethodException ignored) {}
+            try {
                 Object profile = SkullMeta.class.getMethod("getPlayerProfile").invoke(meta);
-                if (profile == null) return false;
-                var properties = (Collection<?>) Class.forName("com.destroystokyo.paper.profile.PlayerProfile").getMethod("getProperties").invoke(profile);
-                return !properties.isEmpty();
-            }
+                if (profile != null) {
+                    var properties = (Collection<?>) Class.forName("com.destroystokyo.paper.profile.PlayerProfile").getMethod("getProperties").invoke(profile);
+                    if (!properties.isEmpty()) return true;
+                }
+            } catch (NoSuchMethodException ignored) {}
+            return false;
         } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
     }
     private void click(int slot) {

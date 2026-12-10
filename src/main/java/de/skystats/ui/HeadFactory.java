@@ -43,8 +43,10 @@ public final class HeadFactory implements AutoCloseable {
     }
     HeadFactory(Logger logger, ExecutorService executor) {
         this.logger = logger; this.executor = executor;
+        Method factory = null, owner = null, textures = null, copy = null, skin = null, readSkin = null,
+                async = null, blocking = null, playerProf = null;
+        Class<?> profType = null;
         try {
-            Method factory, owner;
             // Paper's native profile API retains prefilled properties on current servers.
             try {
                 factory = Bukkit.class.getMethod("createProfile", UUID.class, String.class);
@@ -53,27 +55,33 @@ public final class HeadFactory implements AutoCloseable {
                 factory = Bukkit.class.getMethod("createPlayerProfile", UUID.class, String.class);
                 owner = SkullMeta.class.getMethod("setOwnerProfile", factory.getReturnType());
             }
-            createProfile = factory; setOwner = owner; profileType = factory.getReturnType();
-            Method textures = null, copy = null, skin = null, readSkin = null;
+            profType = factory.getReturnType();
             try {
-                textures = profileType.getMethod("getTextures");
-                copy = profileType.getMethod("setTextures", textures.getReturnType());
+                textures = profType.getMethod("getTextures");
+                copy = profType.getMethod("setTextures", textures.getReturnType());
                 skin = textures.getReturnType().getMethod("setSkin", java.net.URL.class);
                 readSkin = textures.getReturnType().getMethod("getSkin");
             } catch (NoSuchMethodException ignored) { /* Paper 1.18 uses ProfileProperty. */ }
-            getTextures = textures; setTextures = copy; setSkin = skin; getSkin = readSkin;
-            Method async = null, blocking = null;
-            try { async = profileType.getMethod("update"); }
-            catch (NoSuchMethodException ignored) { blocking = profileType.getMethod("complete", boolean.class, boolean.class); }
-            update = async; complete = blocking;
-            playerProfile = Player.class.getMethod("getPlayerProfile");
-        } catch (ReflectiveOperationException error) { throw new IllegalStateException("No compatible public skull profile API", error); }
+            try { async = profType.getMethod("update"); }
+            catch (NoSuchMethodException ignored) { blocking = profType.getMethod("complete", boolean.class, boolean.class); }
+            playerProf = Player.class.getMethod("getPlayerProfile");
+        } catch (ReflectiveOperationException ignored) {
+            factory = null; owner = null; profType = null;
+            textures = null; copy = null; skin = null; readSkin = null;
+            async = null; blocking = null; playerProf = null;
+            logger.info("Public skull profile API unavailable; using fallback menu icons.");
+        }
+        createProfile = factory; setOwner = owner; profileType = profType;
+        getTextures = textures; setTextures = copy; setSkin = skin; getSkin = readSkin;
+        update = async; complete = blocking; playerProfile = playerProf;
     }
 
     public ItemStack arrow(boolean right) {
-        return texturedHead(right ? RIGHT_TEXTURE : LEFT_TEXTURE);
+        return createProfile == null ? new ItemStack(Material.ARROW) : texturedHead(right ? RIGHT_TEXTURE : LEFT_TEXTURE);
     }
-    public ItemStack closeButton() { return texturedHead(CLOSE_TEXTURE); }
+    public ItemStack closeButton() {
+        return createProfile == null ? new ItemStack(Material.BARRIER) : texturedHead(CLOSE_TEXTURE);
+    }
     private ItemStack texturedHead(String texture) {
         try {
             // The texture and its stable UUID are sufficient; no invented player name.
@@ -93,7 +101,7 @@ public final class HeadFactory implements AutoCloseable {
 
     /** Called on the player's entity thread; logged-in skins need no remote lookup. */
     public void remember(Player player) {
-        if (closed) return;
+        if (closed || playerProfile == null) return;
         try {
             Object profile = playerProfile.invoke(player);
             if (!hasSkin(profile)) return;
@@ -108,6 +116,7 @@ public final class HeadFactory implements AutoCloseable {
     }
 
     public CompletableFuture<ItemStack> player(UUID uuid, String name) {
+        if (createProfile == null) return CompletableFuture.completedFuture(new ItemStack(Material.PLAYER_HEAD));
         Identity identity = new Identity(uuid, validName(name));
         Cached entry;
         synchronized (cache) {
