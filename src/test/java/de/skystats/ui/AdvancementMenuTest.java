@@ -95,6 +95,14 @@ class AdvancementMenuTest {
 
     private StatsHolder holder(Player player) { return (StatsHolder) player.getOpenInventory().getTopInventory().getHolder(); }
     private void click(Player player, int slot) { menus.click(player, holder(player), slot); }
+    private void assertUnifiedFooter(Player player) {
+        StatsHolder h = holder(player);
+        assertNotNull(h.action(MenuLayout.SLOT_BACK), "Back/Close missing on " + h.route().mode());
+        assertNotNull(h.action(MenuLayout.SLOT_SCOPE), "Scope missing on " + h.route().mode());
+        assertNotNull(h.action(MenuLayout.SLOT_REFRESH), "Refresh missing on " + h.route().mode());
+        verify(h.getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_INFO), argThat(item -> item != null && item.getType() != Material.GRAY_STAINED_GLASS_PANE));
+        verify(h.getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_PAGE), argThat(item -> item != null && item.getType() == Material.PAPER));
+    }
 
     @Test void switchesBetweenStatsAndAdvancementsForSelfAndOtherPlayers() {
         Player me = viewer("Viewer");
@@ -105,23 +113,25 @@ class AdvancementMenuTest {
         when(statsService.names()).thenReturn(dir);
         when(dir.find("Other")).thenReturn(List.of(otherId));
 
-        // Own /stats -> Advancements -> Statistics
+        // Own /stats -> Advancements -> Statistics via SLOT_PRIMARY_ACTION (51)
         menus.command(me, null);
         assertEquals(Route.Mode.MAIN, holder(me).route().mode());
-        click(me, 46);
+        assertUnifiedFooter(me);
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
         assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
         assertEquals(me.getUniqueId(), holder(me).context().advTarget().uuid());
-        click(me, 46);
+        assertUnifiedFooter(me);
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
         assertEquals(Route.Mode.MAIN, holder(me).route().mode());
         assertEquals(me.getUniqueId(), holder(me).context().target().uuid());
 
         // /stats Other -> Other's Advancements -> Other's Statistics
         menus.command(me, "Other");
         assertEquals(otherId, holder(me).context().target().uuid());
-        click(me, 46);
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
         assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
         assertEquals(otherId, holder(me).context().advTarget().uuid());
-        click(me, 46);
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
         assertEquals(Route.Mode.MAIN, holder(me).route().mode());
         assertEquals(otherId, holder(me).context().target().uuid());
     }
@@ -138,22 +148,26 @@ class AdvancementMenuTest {
 
         menus.advancementsCommand(me, null);
         assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
+        assertUnifiedFooter(me);
         verify(advService, never()).snapshot(anyBoolean());
 
         // Open Minecraft category -> open Explorer detail (missing criteria listed first)
         click(me, MenuLayout.ADVANCEMENT_SLOTS[0]);
         assertEquals(Route.Mode.ADV_PERSONAL_CATEGORY, holder(me).route().mode());
         assertEquals(3, holder(me).rows().size());
+        assertUnifiedFooter(me);
         click(me, MenuLayout.contentSlot(2));
         assertEquals(Route.Mode.ADV_DETAIL, holder(me).route().mode());
+        assertUnifiedFooter(me);
         List<AdvancementMenuRenderer.CriterionRow> crits = (List<AdvancementMenuRenderer.CriterionRow>) holder(me).rows();
         assertFalse(crits.get(0).awarded());
         assertFalse(crits.get(1).awarded());
         assertTrue(crits.get(2).awarded());
 
-        // Open server comparison from detail -> Early has more progress than Viewer
-        click(me, 46);
+        // Open server comparison from detail via universal Scope switch (47)
+        click(me, MenuLayout.SLOT_SCOPE);
         assertEquals(Route.Mode.ADV_COMPARISON, holder(me).route().mode());
+        assertUnifiedFooter(me);
         List<AdvancementSnapshot.PlayerComparison> cmp = (List<AdvancementSnapshot.PlayerComparison>) holder(me).rows();
         assertEquals(List.of("Early", "Viewer"), cmp.stream().map(AdvancementSnapshot.PlayerComparison::name).toList());
 
@@ -162,20 +176,138 @@ class AdvancementMenuTest {
         click(me, MenuLayout.contentSlot(0));
         assertEquals(Route.Mode.ADV_DETAIL, holder(me).route().mode());
         assertEquals(earlyId, holder(me).context().advTarget().uuid());
-        click(me, 48);
+        click(me, MenuLayout.SLOT_BACK);
         assertEquals(cmpRoute, holder(me).route());
 
-        // Switch to server main -> open leaderboard -> click player -> Back
+        // Also verify Scope switch from player detail opened from comparison restores comparison cleanly
+        click(me, MenuLayout.contentSlot(0));
+        assertEquals(Route.Mode.ADV_DETAIL, holder(me).route().mode());
+        click(me, MenuLayout.SLOT_SCOPE);
+        assertEquals(cmpRoute, holder(me).route());
+
+        // Switch to server main via Scope (47) -> open leaderboard via CENTER (22) -> click player -> Back
         menus.advancementsCommand(me, null);
-        click(me, MenuLayout.CENTER);
+        click(me, MenuLayout.SLOT_SCOPE);
         assertEquals(Route.Mode.ADV_SERVER, holder(me).route().mode());
-        click(me, MenuLayout.ADV_QUICK_SLOT);
+        assertUnifiedFooter(me);
+        click(me, MenuLayout.CENTER);
         assertEquals(Route.Mode.ADV_LEADERBOARD, holder(me).route().mode());
+        assertUnifiedFooter(me);
         Route boardRoute = holder(me).route();
         click(me, MenuLayout.contentSlot(0));
         assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
-        click(me, 48);
+        click(me, MenuLayout.SLOT_BACK);
         assertEquals(boardRoute, holder(me).route());
+    }
+
+    @Test void crossDomainFromLeaderboardPlayerPreservesReturnTo() {
+        Player me = viewer("Viewer");
+        UUID earlyId = UUID.randomUUID();
+        statsProfiles.put(earlyId, new PlayerStats(earlyId, "Early", Map.of(STONE, 99L)));
+        advProfiles.put(earlyId, new PlayerAdvancements(earlyId, "Early", Map.of(
+                stoneAdv.key(), new AdvancementProgressData(true, Map.of("get_stone", Instant.parse("2025-12-01T10:00:00Z")), null)
+        )));
+        AdvancementSnapshot snapshot = AdvancementSnapshot.aggregate(advCatalog.advancements(), advProfiles, List.of());
+        when(advService.snapshot(anyBoolean())).thenReturn(CompletableFuture.completedFuture(snapshot));
+
+        menus.advancementsCommand(me, null);
+        click(me, MenuLayout.SLOT_SCOPE); // ADV_SERVER
+        click(me, MenuLayout.CENTER);     // ADV_LEADERBOARD
+        Route boardRoute = holder(me).route();
+        click(me, MenuLayout.contentSlot(0)); // Early's ADV_MAIN (returnTo = boardRoute)
+        assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
+        assertEquals(earlyId, holder(me).context().advTarget().uuid());
+
+        // Toggle domain to Stats (51) -> MAIN for Early, preserving returnTo
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.MAIN, holder(me).route().mode());
+        assertEquals(earlyId, holder(me).context().target().uuid());
+
+        // Back goes directly back to ADV_LEADERBOARD
+        click(me, MenuLayout.SLOT_BACK);
+        assertEquals(boardRoute, holder(me).route());
+    }
+
+    @Test void serverCrossDomainFromAdvancementsToStatsCategoryHandlesNullTarget() {
+        Player me = viewer("Viewer");
+        AdvancementSnapshot advSnap = AdvancementSnapshot.aggregate(advCatalog.advancements(), advProfiles, List.of());
+        Snapshot statsSnap = Snapshot.aggregate(statsProfiles, List.of());
+        when(advService.snapshot(anyBoolean())).thenReturn(CompletableFuture.completedFuture(advSnap));
+        when(statsService.snapshot(anyBoolean())).thenReturn(CompletableFuture.completedFuture(statsSnap));
+
+        menus.advancementsCommand(me, null);
+        click(me, MenuLayout.SLOT_SCOPE);          // ADV_SERVER
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION); // SERVER (target == null)
+        assertEquals(Route.Mode.SERVER, holder(me).route().mode());
+        assertNull(holder(me).context().target());
+
+        // Open MINED server category — StatComparison.of must handle null target without NPE.
+        click(me, MenuLayout.slot(Category.MINED));
+        assertEquals(Route.Mode.SERVER_CATEGORY, holder(me).route().mode());
+        assertNotNull(holder(me).context().comparison());
+        assertEquals(0, holder(me).context().comparison().personal());
+        assertEquals(10, holder(me).context().comparison().server());
+    }
+
+    @Test void categoryScopeTogglesAndFilterSortCycleWithoutPingPong() {
+        Player me = viewer("Viewer");
+        AdvancementSnapshot advSnap = AdvancementSnapshot.aggregate(advCatalog.advancements(), advProfiles, List.of());
+        when(advService.snapshot(anyBoolean())).thenReturn(CompletableFuture.completedFuture(advSnap));
+
+        menus.advancementsCommand(me, null);
+        click(me, MenuLayout.ADVANCEMENT_SLOTS[0]);
+        assertEquals(Route.Mode.ADV_PERSONAL_CATEGORY, holder(me).route().mode());
+
+        // Cycle Filter (51) and Sort (52)
+        assertEquals(0, holder(me).route().filterMode());
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(1, holder(me).route().filterMode());
+        assertEquals(0, holder(me).route().sortMode());
+        click(me, MenuLayout.SLOT_SECONDARY_ACTION);
+        assertEquals(1, holder(me).route().sortMode());
+
+        // Toggle scope multiple times: ADV_PERSONAL_CATEGORY <-> ADV_SERVER_CATEGORY
+        click(me, MenuLayout.SLOT_SCOPE);
+        assertEquals(Route.Mode.ADV_SERVER_CATEGORY, holder(me).route().mode());
+        click(me, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(1, holder(me).route().filterMode());
+        click(me, MenuLayout.SLOT_SECONDARY_ACTION);
+        assertEquals(1, holder(me).route().sortMode());
+        click(me, MenuLayout.SLOT_SCOPE);
+        assertEquals(Route.Mode.ADV_PERSONAL_CATEGORY, holder(me).route().mode());
+        click(me, MenuLayout.SLOT_SCOPE);
+        assertEquals(Route.Mode.ADV_SERVER_CATEGORY, holder(me).route().mode());
+
+        // Back goes cleanly to ADV_SERVER hub.
+        click(me, MenuLayout.SLOT_BACK);
+        assertEquals(Route.Mode.ADV_SERVER, holder(me).route().mode());
+    }
+
+    @Test void paginatedAdvHubPreservesShortcutsForMoreThanFiveCategories() {
+        List<AdvancementInfo> many = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String key = "custom:tab" + i + "/root";
+            many.add(new AdvancementInfo(key, key, null, "Tab " + i, "Desc " + i,
+                    Material.BOOK, null, AdvancementFrame.TASK, false, false, false, true, 0f, 0f,
+                    List.of("tick"), List.of(List.of("tick")), 0, List.of(), List.of()));
+        }
+        AdvancementCatalog customCatalog = new AdvancementCatalog(many, Map.of());
+        when(advService.catalog()).thenReturn(customCatalog);
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        menus = new MenuController(plugin, tasks, statsService, advService, new StatCatalog(), true, 1);
+
+        Player me = viewer("Viewer");
+        menus.advancementsCommand(me, null);
+        assertEquals(Route.Mode.ADV_MAIN, holder(me).route().mode());
+        assertEquals(8, holder(me).rows().size());
+        assertEquals(AdvancementMenuRenderer.HubShortcut.MISSING, holder(me).rows().get(0));
+        assertEquals(AdvancementMenuRenderer.HubShortcut.ALL, holder(me).rows().get(1));
+
+        // Clicking shortcut 0 opens Missing Advancements
+        click(me, MenuLayout.contentSlot(0));
+        assertEquals(Route.Mode.ADV_PERSONAL_CATEGORY, holder(me).route().mode());
+        assertEquals(Route.MISSING_CATEGORY, holder(me).route().advCategory());
     }
 
     @Test void progressBarAndWrappingFormatCleanly() {

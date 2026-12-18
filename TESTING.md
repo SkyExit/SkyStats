@@ -1,15 +1,20 @@
 # Verification
 
-v2.4.0-BETA, 18 December 2026: **109 automated unit tests passed** and the
-complete integration suite (statistics + advancements) passed on **all 4**
-supported server versions:
+v2.4.1-BETA, 18 December 2026: **114 automated unit tests passed** and the
+complete integration suite (unified menu renderer, scope/domain switching,
+statistics + advancements) passed on **all 4** supported server versions:
 
 | Server | Runtime | Advancements loaded | Result | Largest observed entity-tick interval |
 | --- | --- | --- | --- | --- |
-| Paper 1.18 build 66 | Java 17 | 95 across 5 categories (5,155 lang entries) | PASS | 188 ms |
-| Paper 1.18.2 build 388 | Java 17 | 95 across 5 categories (5,163 lang entries) | PASS | 155 ms |
-| Paper 26.3 build 190 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 162 ms |
-| Folia 26.3 build 3 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 201 ms |
+| Paper 1.18 build 66 | Java 17 | 95 across 5 categories (5,155 lang entries) | PASS | 136 ms |
+| Paper 1.18.2 build 388 | Java 17 | 95 across 5 categories (5,163 lang entries) | PASS | 177 ms |
+| Paper 26.3 build 190 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 181 ms |
+| Folia 26.3 build 3 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 175 ms |
+
+## Previous run (v2.4.0-BETA)
+
+v2.4.0-BETA, 18 December 2026: **109 automated unit tests passed** and passed on
+Paper 1.18 (188 ms), Paper 1.18.2 (155 ms), Paper 26.3 (162 ms) and Folia 26.3 (201 ms).
 
 These intervals include world and profile processing across the complete local
 test server. They are observations, not an isolated plugin benchmark.

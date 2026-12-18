@@ -21,7 +21,9 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
     }
 
     public static Route main() { return new Route(Mode.MAIN, null, null, null, 0, null); }
+    public static Route server() { return new Route(Mode.SERVER, null, null, null, 0, null); }
     public static Route advMain() { return new Route(Mode.ADV_MAIN, null, null, null, 0, null); }
+    public static Route advServer() { return new Route(Mode.ADV_SERVER, null, null, null, 0, null); }
     public static Route advServer(Route parent) { return new Route(Mode.ADV_SERVER, null, null, null, 0, parent); }
 
     public Route child(Mode mode, Category category, StatKey key, UUID subject) {
@@ -29,6 +31,9 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
     }
     public Route advChild(Mode mode, String advCategory, String advKey, UUID subject) {
         return new Route(mode, null, null, subject, 0, this, 0, advCategory, advKey, 0, 0);
+    }
+    public Route replace(Mode mode, Category category, StatKey key, UUID subject, String advCategory, String advKey) {
+        return new Route(mode, category, key, subject, 0, parent, 0, advCategory, advKey, 0, 0);
     }
     public Route page(int page) {
         return new Route(mode, category, key, subject, page, parent, medalTier, advCategory, advKey, filterMode, sortMode);
@@ -41,6 +46,10 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
     }
     public Route withSort(int sortMode) {
         return new Route(mode, category, key, subject, 0, parent, medalTier, advCategory, advKey, filterMode, sortMode);
+    }
+
+    public boolean isHub() {
+        return mode == Mode.MAIN || mode == Mode.SERVER || mode == Mode.ADV_MAIN || mode == Mode.ADV_SERVER;
     }
 
     public boolean advancementView() {

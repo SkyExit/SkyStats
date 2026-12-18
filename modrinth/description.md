@@ -18,7 +18,7 @@ Run `/advancements` (`/adv`, `/advance`)—or jump straight from `/stats`—to b
 
 - Completed advancements are enchanted and display their exact completion date and time.
 - Incomplete advancements display a visual progress bar, missing criteria previews, and full Minecraft metadata (description, Task/Goal/Challenge frame, hidden status, parent, rewards and technical ID).
-- Switch between local and server views from any category or main menu.
+- Switch between local and server views from the same footer slot in every `/stats` and `/advancements` screen.
 - Server comparisons list **all players**: completed players first (sorted by who unlocked it first, highlighting `#1 Server First!`), followed by incomplete players sorted by highest progress.
 - Inspect any advancement's complete criteria checklist (missing first, awarded with timestamps) and view the server-wide completion leaderboard.
 

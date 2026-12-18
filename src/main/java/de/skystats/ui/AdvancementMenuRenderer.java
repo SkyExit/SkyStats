@@ -11,6 +11,7 @@ import java.util.*;
 /** Builds advancement menu items, lore, filtering and sorting without owning state. */
 public final class AdvancementMenuRenderer {
     public record CriterionRow(String id, List<String> alternatives, boolean awarded, Instant awardedAt) {}
+    public enum HubShortcut { MISSING, LEADERBOARD, ALL }
 
     public static final String[] PERSONAL_FILTERS = {"All", "Missing only", "Completed only"};
     public static final String[] PERSONAL_SORTS = {"Default order", "Highest progress", "Missing first", "Newest completed"};
@@ -27,7 +28,15 @@ public final class AdvancementMenuRenderer {
 
     public List<?> buildRows(Route route, StatsHolder.Context context, UUID viewerId) {
         return switch (route.mode()) {
-            case ADV_MAIN, ADV_SERVER -> catalog.categories();
+            case ADV_MAIN, ADV_SERVER -> {
+                List<AdvancementCategory> cats = catalog.categories();
+                if (cats.size() <= MenuLayout.ADVANCEMENT_SLOTS.length) yield cats;
+                List<Object> rows = new ArrayList<>(cats.size() + 2);
+                rows.add(route.mode() == Route.Mode.ADV_SERVER ? HubShortcut.LEADERBOARD : HubShortcut.MISSING);
+                rows.add(HubShortcut.ALL);
+                rows.addAll(cats);
+                yield rows;
+            }
             case ADV_PERSONAL_CATEGORY -> personalRows(route, context.advTarget());
             case ADV_SERVER_CATEGORY -> serverRows(route, context.advSnapshot(), viewerId);
             case ADV_DETAIL -> detailRows(route, context.advTarget());

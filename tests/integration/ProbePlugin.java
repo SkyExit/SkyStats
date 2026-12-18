@@ -86,7 +86,11 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             personalNameOnlyInTitle("StatsTester", "own-main");
             scopeBorder(Material.EMERALD, "own-scope");
             check(holder().context().snapshot() == null, "personal-menu-independent-of-server-snapshot");
-            check(type(48) == Material.PLAYER_HEAD && textured(48) && name(48).contains("Close"), "textured-red-x-close-button");
+            check(type(MenuLayout.SLOT_BACK) == Material.PLAYER_HEAD && textured(MenuLayout.SLOT_BACK) && name(MenuLayout.SLOT_BACK).contains("Close"), "textured-red-x-close-button");
+            check(type(MenuLayout.SLOT_INFO) == Material.CHEST, "unified-info-card-stats-main");
+            check(type(MenuLayout.SLOT_SCOPE) == Material.GOLD_INGOT, "unified-scope-switch-stats-main");
+            check(type(MenuLayout.SLOT_PRIMARY_ACTION) == Material.KNOWLEDGE_BOOK, "unified-domain-switch-stats-main");
+            check(type(MenuLayout.SLOT_REFRESH) == Material.SUNFLOWER, "unified-refresh-stats-main");
             Labels labels = new Labels();
             for (StatKey key : new StatCatalog().keys()) {
                 check(Arrays.stream(Category.values()).filter(category -> category.contains(key)).count() == 1, "runtime-category-" + key.technicalName(), false);
@@ -98,7 +102,7 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 }
             }
             passed.add("all-runtime-statistics-categorized-and-custom-icons-reviewed");
-            check(type(MenuLayout.CENTER) == Material.GOLD_BLOCK, "centered-leaderboard-button");
+            check(type(MenuLayout.CENTER) == Material.GOLD_NUGGET, "centered-medal-profile-button");
             for (Category category : Category.values()) check(type(MenuLayout.slot(category)) == Material.valueOf(category.icon()), "category-layout-" + category);
             Set<Integer> slots = new HashSet<>();
             for (Category category : Category.values()) slots.add(MenuLayout.slot(category));
@@ -109,16 +113,24 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().context().comparison() != null, () -> {
                 check(holder().route().category() == Category.MINED, "mined-category-mapping");
                 check(type(MenuLayout.contentSlot(0)) == Material.STONE && lore(MenuLayout.contentSlot(0)).contains("100"), "live-values-and-personal-sorting");
-                check(type(45) == Material.CHEST && lore(45).contains("Personal total:") && lore(45).contains("Share of server:"), "lazy-category-totals-and-server-share");
-                check(type(46) == Material.CLOCK && lore(46).contains("/ hour"), "category-play-time-rates");
+                check(type(MenuLayout.SLOT_INFO) == Material.CHEST && lore(MenuLayout.SLOT_INFO).contains("Personal total:") && lore(MenuLayout.SLOT_INFO).contains("Share of server:"), "lazy-category-totals-and-server-share");
+                check(type(MenuLayout.SLOT_INFO) == Material.CHEST && lore(MenuLayout.SLOT_INFO).contains("/ hour"), "category-play-time-rates");
                 personalNameOnlyInTitle("StatsTester", "own-category");
-                click(MenuLayout.contentSlot(0));
-                waitFor(() -> menu(Route.Mode.STATISTIC) && holder().context().comparison() != null, () -> {
-                check(lore(45).contains("Personal total: 100") && lore(45).contains("Server total: 2,600"), "individual-item-comparison");
-                click(48); waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY), () -> {
-                click(48);
-                waitFor(() -> menu(Route.Mode.MAIN), this::updatedCategories);
-                });
+                click(MenuLayout.SLOT_SCOPE);
+                waitFor(() -> menu(Route.Mode.SERVER_CATEGORY), () -> {
+                    passed.add("in-category-scope-switch-to-server");
+                    click(MenuLayout.SLOT_SCOPE);
+                    waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().context().comparison() != null, () -> {
+                        passed.add("in-category-scope-switch-to-personal");
+                        click(MenuLayout.contentSlot(0));
+                        waitFor(() -> menu(Route.Mode.STATISTIC) && holder().context().comparison() != null, () -> {
+                            check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 100") && lore(MenuLayout.SLOT_INFO).contains("Server total: 2,600"), "individual-item-comparison");
+                            click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY), () -> {
+                                click(MenuLayout.SLOT_BACK);
+                                waitFor(() -> menu(Route.Mode.MAIN), this::updatedCategories);
+                            });
+                        });
+                    });
                 });
             });
             });
@@ -129,18 +141,18 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             check(type(statSlot("minecraft:strider_one_cm")) == Material.STRIDER_SPAWN_EGG, "strider-spawn-egg");
             check(type(statSlot("minecraft:aviate_one_cm")) == Material.ELYTRA, "elytra-icon");
             check(name(statSlot("minecraft:strider_one_cm")).equals("Distance by strider"), "english-custom-label");
-            click(48); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.PLAY_TIME, () -> {
+            click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.PLAY_TIME, () -> {
                 check(type(statSlot("minecraft:time_since_death")) == Material.TOTEM_OF_UNDYING, "time-since-death");
                 check(type(statSlot("minecraft:time_since_rest")) == Material.RED_BED, "time-since-rest");
-                click(48); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.PLACED, () -> {
+                click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.PLACED, () -> {
                     check(statSlot("minecraft:stone") >= 0 && statSlot("minecraft:wheat_seeds") >= 0, "placements-and-seeds");
                     check(statSlot("minecraft:diamond_pickaxe") < 0, "tools-excluded-from-placements");
                     var stone = holder().getInventory().getItem(statSlot("minecraft:stone")).getItemMeta();
                     check(!stone.hasDisplayName(), "minecraft-item-name-left-for-client-translation");
-                    click(48); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.USED, () -> {
+                    click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.USED, () -> {
                         check(statSlot("minecraft:diamond_pickaxe") >= 0 && statSlot("minecraft:oak_boat") >= 0, "tools-and-entity-items-used");
                         check(statSlot("minecraft:stone") < 0 && statSlot("minecraft:wheat_seeds") < 0, "placements-excluded-from-items-used");
-                        click(48); waitFor(() -> menu(Route.Mode.MAIN), this::offline);
+                        click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), this::offline);
                     }));
                 }));
             }));
@@ -200,17 +212,17 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().context().comparison() != null, () -> {
                 check(type(MenuLayout.contentSlot(0)) == Material.STONE && lore(MenuLayout.contentSlot(0)).contains("1,000"), "offline-file-value");
                 personalNameOnlyInTitle("OfflineA", "offline-category");
-                check(type(53) == Material.PLAYER_HEAD, "next-page-player-head");
-                check(textured(53), "next-head-texture");
-                click(53);
+                check(type(MenuLayout.SLOT_NEXT) == Material.PLAYER_HEAD, "next-page-player-head");
+                check(textured(MenuLayout.SLOT_NEXT), "next-head-texture");
+                click(MenuLayout.SLOT_NEXT);
                 waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().route().page() == 1, () -> {
-                    check(type(47) == Material.PLAYER_HEAD && textured(47), "previous-page-textured-head");
-                    check(lore(45).contains("Personal total: 1,050"), "category-total-includes-every-page");
-                    check(name(49).contains("2 / 2"), "page-counter");
+                    check(type(MenuLayout.SLOT_PREV) == Material.PLAYER_HEAD && textured(MenuLayout.SLOT_PREV), "previous-page-textured-head");
+                    check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 1,050"), "category-total-includes-every-page");
+                    check(name(MenuLayout.SLOT_PAGE).contains("2 / 2"), "page-counter");
                     personalNameOnlyInTitle("OfflineA", "offline-category-second-page");
-                    click(47);
+                    click(MenuLayout.SLOT_PREV);
                     waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().route().page() == 0, () -> {
-                    click(48); waitFor(() -> menu(Route.Mode.MAIN), this::offlineDetails);
+                    click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), this::offlineDetails);
                     });
                 });
             });
@@ -220,27 +232,29 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         openCategory(Category.PLAY_TIME, () -> {
             check(lore(statSlot("minecraft:time_since_rest")).contains("0d 0h 0m 0s"), "zero-rest-timer-visible");
             check(lore(statSlot("minecraft:time_since_death")).contains("0d 0h 0m 0s"), "zero-death-timer-visible");
-            click(48); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.KILLED, () -> {
+            click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.KILLED, () -> {
                 check(statSlot("minecraft:player_kills") >= 0 && statSlot("minecraft:zombie") >= 0, "player-kills-and-mob-kills");
-                check(lore(45).contains("Personal total: 104"), "player-kills-counted-once");
-                click(48); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.KILLED_BY, () -> {
+                check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 104"), "player-kills-counted-once");
+                click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), () -> openCategory(Category.KILLED_BY, () -> {
                     check(statSlot("minecraft:player") >= 0 && statSlot("minecraft:zombie") >= 0, "player-and-mob-caused-deaths");
                     check(lore(statSlot("skystats:unknown")).contains("9") && lore(statSlot("skystats:unknown")).contains("falls, void"), "unknown-environmental-death-residual");
-                    check(lore(45).contains("Personal total: 20"), "death-category-total");
-                    click(48); waitFor(() -> menu(Route.Mode.MAIN), this::server);
+                    check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 20"), "death-category-total");
+                    click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.MAIN), this::server);
                 }));
             }));
         });
     }
     private void server() {
-        click(MenuLayout.CENTER);
+        click(MenuLayout.SLOT_SCOPE);
         waitFor(() -> menu(Route.Mode.SERVER), () -> {
             scopeBorder(Material.GOLD_INGOT, "server-scope");
+            check(type(MenuLayout.CENTER) == Material.GOLD_BLOCK, "centered-medal-ranking-button");
+            check(type(MenuLayout.SLOT_SCOPE) == Material.DIAMOND, "other-player-scope-switch-on-server");
             check(!player.getOpenInventory().getTitle().contains("OfflineA"), "server-title-independent-of-personal-target");
             check(holder().context().snapshot().total(new StatKey("minecraft:killed_by", "minecraft:player")) >= 9, "server-player-death-rankings");
             check(holder().context().snapshot().total(PlayerStats.PLAYER_KILLS) >= 99, "server-player-kill-rankings");
             check(holder().context().snapshot().ranking(new StatKey("minecraft:killed", "minecraft:player")).isEmpty(), "no-duplicate-player-kill-competition");
-            click(50);
+            click(MenuLayout.SLOT_REFRESH);
             waitFor(() -> menu(Route.Mode.SERVER), () -> {
                 service.snapshot(true).whenComplete((snapshot, error) -> tasks.entity(player, () -> protect(() -> {
                     if (error != null) throw new IllegalStateException(error);
@@ -266,11 +280,11 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             click(MenuLayout.contentSlot(0));
             waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
             check(holder().context().returnTo() != null, "leaderboard-click-opens-personal-player-profile");
-            click(48); waitFor(() -> menu(Route.Mode.RANKING), () -> {
+            click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.RANKING), () -> {
             check(holder().route().equals(origin), "player-profile-back-to-same-leaderboard");
-            click(48);
+            click(MenuLayout.SLOT_BACK);
             waitFor(() -> menu(Route.Mode.SERVER_CATEGORY), () -> {
-                click(48); waitFor(() -> menu(Route.Mode.SERVER), () -> {
+                click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.SERVER), () -> {
                     click(MenuLayout.CENTER); waitFor(() -> menu(Route.Mode.MEDALS), this::medals);
                 });
             });
@@ -295,8 +309,8 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
     }
     private void medals() {
         check(type(MenuLayout.contentSlot(0)) == Material.PLAYER_HEAD && lore(MenuLayout.contentSlot(0)).contains("Total:"), "medal-counts-and-player-heads");
-        check(type(53) == Material.PLAYER_HEAD, "medal-ranking-pagination");
-        click(53);
+        check(type(MenuLayout.SLOT_NEXT) == Material.PLAYER_HEAD, "medal-ranking-pagination");
+        click(MenuLayout.SLOT_NEXT);
         waitFor(() -> menu(Route.Mode.MEDALS) && holder().route().page() == 1, () -> {
             Route origin = holder().route();
             UUID subject = ((Snapshot.Medals) holder().rows().get(Page.CONTENT_SIZE)).uuid();
@@ -305,10 +319,10 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 check(lore(MenuLayout.contentSlot(0)).contains("minecraft:"), "medal-profile-individual-statistics");
                 check(holder().rows().get(0) instanceof MedalAward award && award.placement().uuid().equals(subject), "medal-profile-selected-player-awards");
                 personalNameOnlyInTitle(holder().context().snapshot().players().get(subject).name(), "medal-profile");
-                check(holder().action(52) != null, "medal-tier-jump-switch");
-                click(52);
+                check(holder().action(MenuLayout.SLOT_PRIMARY_ACTION) != null, "medal-tier-jump-switch");
+                click(MenuLayout.SLOT_PRIMARY_ACTION);
                 waitFor(() -> menu(Route.Mode.PROFILE) && holder().route().medalTier() > 0, () -> {
-                    click(48);
+                    click(MenuLayout.SLOT_BACK);
                     waitFor(() -> menu(Route.Mode.MEDALS), () -> {
                         check(holder().route().equals(origin), "medal-player-profile-back-to-same-page");
                         closedLoadingMenu();
@@ -342,13 +356,13 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         player.performCommand("advancements");
         waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
             scopeBorder(Material.EMERALD, "adv-own-scope");
-            check(type(46) == Material.BOOK, "adv-to-stats-button");
-            check(type(MenuLayout.CENTER) == Material.GOLD_BLOCK, "adv-server-toggle-button");
+            check(type(MenuLayout.SLOT_PRIMARY_ACTION) == Material.BOOK, "adv-to-stats-button");
+            check(type(MenuLayout.SLOT_SCOPE) == Material.GOLD_INGOT, "adv-server-toggle-button");
             attacks();
-            click(46);
+            click(MenuLayout.SLOT_PRIMARY_ACTION);
             waitFor(() -> menu(Route.Mode.MAIN), () -> {
                 passed.add("adv-to-stats-switch-own");
-                click(46);
+                click(MenuLayout.SLOT_PRIMARY_ACTION);
                 waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
                     passed.add("stats-to-adv-switch-own");
                     player.performCommand("adv");
@@ -368,15 +382,15 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
     private void advancementsOtherPlayer() {
         player.performCommand("stats OfflineA");
         waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
-            click(46);
+            click(MenuLayout.SLOT_PRIMARY_ACTION);
             waitFor(() -> menu(Route.Mode.ADV_MAIN) && holder().context().advTarget() != null && holder().context().advTarget().name().equals("OfflineA"), () -> {
                 scopeBorder(Material.DIAMOND, "adv-other-scope");
                 personalNameOnlyInTitle("OfflineA", "adv-other-main");
                 // Switch back to OfflineA's /stats
-                click(46);
+                click(MenuLayout.SLOT_PRIMARY_ACTION);
                 waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
                     passed.add("stats-adv-cross-switch-other-player");
-                    click(46);
+                    click(MenuLayout.SLOT_PRIMARY_ACTION);
                     waitFor(() -> menu(Route.Mode.ADV_MAIN) && holder().context().advTarget().name().equals("OfflineA"), this::advancementsCategoryChecks);
                 });
             });
@@ -395,7 +409,7 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             String stoneLore = lore(stoneSlot);
             check(stoneLore.contains("Completed") && stoneLore.contains("2026-01-01"), "completed-advancement-shows-date");
             check(name(stoneSlot).contains("Stone Age"), "english-advancement-title");
-            click(48);
+            click(MenuLayout.SLOT_BACK);
             waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
                 int advSlotIdx = advCategorySlot("minecraft:adventure/root");
                 check(advSlotIdx >= 0, "adventure-category-slot");
@@ -417,9 +431,9 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                         var firstCrit = (AdvancementMenuRenderer.CriterionRow) detailRows.get(0);
                         check(!firstCrit.awarded(), "adv-detail-missing-first");
                         check(detailRows.stream().anyMatch(r -> r instanceof AdvancementMenuRenderer.CriterionRow c && c.awarded() && c.id().contains("plains")), "adv-detail-awarded-plains");
-                        click(48);
+                        click(MenuLayout.SLOT_BACK);
                         waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
-                            click(48);
+                            click(MenuLayout.SLOT_BACK);
                             waitFor(() -> menu(Route.Mode.ADV_MAIN), this::advancementsServerChecks);
                         });
                     });
@@ -429,17 +443,17 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
     }
 
     private void advancementsServerChecks() {
-        // Check Missing Advancements quick view first
-        click(MenuLayout.ADV_QUICK_SLOT);
+        // Check Missing Advancements quick view in CENTER (22) first
+        click(MenuLayout.CENTER);
         waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
             check(Route.MISSING_CATEGORY.equals(holder().route().advCategory()), "missing-advancements-quick-view");
             check(holder().rows().stream().noneMatch(r -> r instanceof AdvancementInfo i && i.key().equals("minecraft:story/mine_stone")), "missing-view-excludes-completed");
-            click(48);
+            click(MenuLayout.SLOT_BACK);
             waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
                 // Force fresh advancement snapshot so live StatsTester completion is included
                 advService.snapshot(true).whenComplete((snap, err) -> tasks.entity(player, () -> protect(() -> {
                     if (err != null) throw new IllegalStateException(err);
-                    click(MenuLayout.CENTER);
+                    click(MenuLayout.SLOT_SCOPE);
                     waitFor(() -> menu(Route.Mode.ADV_SERVER), () -> {
                         scopeBorder(Material.GOLD_INGOT, "adv-server-scope");
                         check(!player.getOpenInventory().getTitle().contains("OfflineA"), "adv-server-title-independent");
@@ -476,20 +490,20 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 click(MenuLayout.contentSlot(0));
                 waitFor(() -> menu(Route.Mode.ADV_DETAIL) && holder().context().advTarget().name().equals("OfflineC"), () -> {
                     passed.add("adv-comparison-click-opens-player-detail");
-                    click(48);
+                    click(MenuLayout.SLOT_BACK);
                     waitFor(() -> menu(Route.Mode.ADV_COMPARISON), () -> {
                         check(holder().route().equals(cmpRoute), "adv-detail-back-to-same-comparison");
-                        click(48);
+                        click(MenuLayout.SLOT_BACK);
                         waitFor(() -> menu(Route.Mode.ADV_SERVER_CATEGORY), () -> {
-                            click(48);
+                            click(MenuLayout.SLOT_BACK);
                             waitFor(() -> menu(Route.Mode.ADV_SERVER), () -> {
-                                click(MenuLayout.ADV_QUICK_SLOT);
+                                click(MenuLayout.CENTER);
                                 waitFor(() -> menu(Route.Mode.ADV_LEADERBOARD), () -> {
                                     check(!holder().rows().isEmpty(), "adv-leaderboard-populated");
                                     Route boardRoute = holder().route();
                                     click(MenuLayout.contentSlot(0));
                                     waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
-                                        click(48);
+                                        click(MenuLayout.SLOT_BACK);
                                         waitFor(() -> menu(Route.Mode.ADV_LEADERBOARD), () -> {
                                             check(holder().route().equals(boardRoute), "adv-leaderboard-back-to-same-page");
                                             finish();
@@ -504,8 +518,8 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
             return;
         }
         int curPage = current.route().page();
-        check(holder().action(53) != null, "adv-next-page-for-" + key);
-        click(53);
+        check(holder().action(MenuLayout.SLOT_NEXT) != null, "adv-next-page-for-" + key);
+        click(MenuLayout.SLOT_NEXT);
         waitFor(() -> holder().route().page() == curPage + 1, () -> openAdvComparison(holder(), key));
     }
 
@@ -584,7 +598,7 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().callEvent(event);
         if (!event.isCancelled()) throw new AssertionError("Navigation click was not cancelled");
     }
-    private boolean menu(Route.Mode mode) { return player.getOpenInventory().getTopInventory().getHolder() instanceof StatsHolder current && current.context() != null && current.route().mode() == mode && current.getInventory().getItem(50) != null && current.getInventory().getItem(50).getType() == Material.SUNFLOWER; }
+    private boolean menu(Route.Mode mode) { return player.getOpenInventory().getTopInventory().getHolder() instanceof StatsHolder current && current.context() != null && current.route().mode() == mode && current.getInventory().getItem(MenuLayout.SLOT_REFRESH) != null && current.getInventory().getItem(MenuLayout.SLOT_REFRESH).getType() == Material.SUNFLOWER; }
     private StatsHolder holder() { return (StatsHolder) player.getOpenInventory().getTopInventory().getHolder(); }
     private Material type(int slot) { ItemStack item = player.getOpenInventory().getTopInventory().getItem(slot); return item == null ? Material.AIR : item.getType(); }
     private String lore(int slot) { var meta = player.getOpenInventory().getTopInventory().getItem(slot).getItemMeta(); return ChatColor.stripColor(String.join("\n", meta.getLore() == null ? List.of() : meta.getLore())); }

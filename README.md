@@ -4,7 +4,34 @@ Vanilla statistics, leaderboards and medals in inventory menus for Paper and Fol
 All plugin text is English. Minecraft item and spawn-egg names use the player's
 client language. SkyStats reads existing statistics and never counts gameplay events.
 
-## v2.4.0-BETA
+## v2.4.1-BETA
+
+- Unified `/stats` and `/advancements` into a single `MenuRenderer` with an
+  identical 9-slot footer bar on every screen:
+  - `45`: Back / Close (never adjacent to Previous page)
+  - `46`: Context / Summary info card (totals, server share & hourly rates
+    combined on statistics category and detail screens)
+  - `47`: Universal Scope switch (`Your view` / `Player view` ↔ `Server view`)
+    using the same emerald / diamond / gold color language as side borders
+  - `48` / `49` / `50`: Previous page / Page & status / Next page
+  - `51`: Primary action (domain switch `Statistics ↔ Advancements` on hubs,
+    Filter on advancement lists, Medal-tier jump on medal profiles)
+  - `52`: Secondary action (Sort on advancement categories, Parent or Player's
+    advancements on advancement details)
+  - `53`: Refresh
+- Eliminated duplicate buttons across both hubs:
+  - `/stats` center (`22`): Medal profile (personal) / Medal ranking (server).
+  - `/advancements` center (`22`): Missing Advancements (personal) / Completion
+    Leaderboard (server), with All Advancements centered directly below (`31`).
+  - Custom datapacks with more than 5 advancement tabs fall back cleanly to a
+    paginated hub that preserves Missing/Leaderboard and All Advancements shortcuts.
+- Consistent in-place switching with zero Back ping-pong:
+  - Switching Scope or Domain on hubs preserves `returnTo` and cached targets.
+  - Switching Scope in categories moves cleanly between matching scope hubs.
+  - Switching Scope on statistic details or advancement details preserves the
+    parent route (or returns straight to the comparison view when opened from one).
+
+### Previous release: v2.4.0-BETA
 
 - Added a complete read-only **Vanilla Advancement Tracker** via `/advancements`
   (aliases: `/adv`, `/advance`), supporting optional `<name>` or `<UUID>` lookup.
@@ -84,13 +111,24 @@ client language. SkyStats reads existing statistics and never counts gameplay ev
 - `/advancements <name>` or `/advancements <UUID>` opens a known player's advancements.
 - `stats.use` and `stats.others` are granted to everyone by default.
 
-The main menu contains fourteen categories around the server-leaderboard button.
-The server menu uses the same layout with medal rankings in the center.
-Each inventory has 54 slots: 35 entries, ten side-border items, and nine footer
-slots. Category and statistic views reserve the bottom-left two slots for totals
-and play-time comparisons; their previous-page arrow moves to the third slot.
-Back/Close and Refresh retain their positions. Player names appear in inventory
-titles, and in ranking entries where they identify competitors.
+Each inventory has 54 slots: 35 entries, ten side-border items, and a unified
+9-slot footer bar shared across `/stats` and `/advancements`:
+- `45` Back / Close
+- `46` Context / Summary info card (totals, server share and hourly rates for
+  stat categories and items; completion summary or advancement card for advancements)
+- `47` Scope switch (`Your view` / `Player view` ↔ `Server view`)
+- `48` / `49` / `50` Previous page / Page & status / Next page
+- `51` Primary action (domain switch `Statistics ↔ Advancements` on hubs, Filter
+  on advancement lists, Medal-tier jump on medal profiles)
+- `52` Secondary action (Sort on advancement categories, Parent / Player's
+  advancements on advancement details)
+- `53` Refresh
+
+The main statistics menu contains fourteen categories around the center button
+(Medal profile on personal view, Medal ranking on server view). The advancements
+hub uses the same symmetric design with Missing Advancements / Completion Leaderboard
+in the center (`22`) and All Advancements below (`31`). Player names appear in
+inventory titles, and in ranking entries where they identify competitors.
 
 Personal categories sort by that player's values. Server categories sort by totals
 over all known UUIDs, including offline players, and show the top three plus your
@@ -145,7 +183,7 @@ sha512sum, and downloads Maven and dependencies into the ignored `.tools/` folde
 ./mvnw verify
 ```
 
-Install `target/SkyStats-2.4.0-BETA.jar` in the server's `plugins/` folder,
+Install `target/SkyStats-2.4.1-BETA.jar` in the server's `plugins/` folder,
 replacing the previous SkyStats JAR, and restart the server normally.
 No other plugins are required. Gson is shaded into an isolated package.
 The plugin compiles against Spigot 1.18.2 with Java 17 bytecode; newer public

@@ -18,15 +18,17 @@ public record StatComparison(StatKey unit, long personal, long server, long pers
         long total = 0, ticks = 0;
         for (PlayerStats saved : snapshot.players().values()) {
             // A freshly opened personal profile replaces its older snapshot values once.
-            PlayerStats player = !serverView && saved.uuid().equals(target.uuid()) ? target : saved;
+            PlayerStats player = !serverView && target != null && saved.uuid().equals(target.uuid()) ? target : saved;
             total = Snapshot.saturatedAdd(total, value(player, category, key));
             ticks = Snapshot.saturatedAdd(ticks, player.value(PLAY_TIME));
         }
-        if (!serverView && !snapshot.players().containsKey(target.uuid())) {
+        if (!serverView && target != null && !snapshot.players().containsKey(target.uuid())) {
             total = Snapshot.saturatedAdd(total, value(target, category, key));
             ticks = Snapshot.saturatedAdd(ticks, target.value(PLAY_TIME));
         }
-        return new StatComparison(unit, value(target, category, key), total, target.value(PLAY_TIME), ticks);
+        long personal = target == null ? 0 : value(target, category, key);
+        long personalTicks = target == null ? 0 : target.value(PLAY_TIME);
+        return new StatComparison(unit, personal, total, personalTicks, ticks);
     }
 
     private static long value(PlayerStats player, Category category, StatKey key) {

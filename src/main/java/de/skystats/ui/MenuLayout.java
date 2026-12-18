@@ -2,12 +2,29 @@ package de.skystats.ui;
 
 import de.skystats.model.Category;
 
-/** A symmetric frame around the central leaderboard/medals button. */
+/** Unified 54-slot menu layout constants for statistics and advancement views. */
 public final class MenuLayout {
+    public static final int INVENTORY_SIZE = 54;
+    public static final int FOOTER_START = 45;
+
+    // Unified footer bar (identical on every screen)
+    public static final int SLOT_BACK = 45;
+    public static final int SLOT_INFO = 46;
+    public static final int SLOT_SCOPE = 47;
+    public static final int SLOT_PREV = 48;
+    public static final int SLOT_PAGE = 49;
+    public static final int SLOT_NEXT = 50;
+    public static final int SLOT_PRIMARY_ACTION = 51;
+    public static final int SLOT_SECONDARY_ACTION = 52;
+    public static final int SLOT_REFRESH = 53;
+
+    // Symmetric hub layout geometry
     public static final int CENTER = 22;
+    public static final int[] STATS_ACCENT_SLOTS = {13, 21, 23, 31};
     public static final int[] ADVANCEMENT_SLOTS = {11, 13, 15, 20, 24};
-    public static final int ADV_ALL_SLOT = 30;
-    public static final int ADV_QUICK_SLOT = 32;
+    public static final int[] ADV_ACCENT_SLOTS = {21, 23};
+    public static final int ADV_ALL_SLOT = 31;
+
     private MenuLayout() {}
 
     public static int slot(Category category) {
