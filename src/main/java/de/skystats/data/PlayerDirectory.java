@@ -13,6 +13,7 @@ public final class PlayerDirectory {
     private final Map<UUID, String> liveNames = new ConcurrentHashMap<>();
     private final Path persisted;
     private final Function<UUID, String> offlineNames;
+    private final Map<String, Set<UUID>> sources = new ConcurrentHashMap<>();
     private volatile Map<UUID, String> known = Map.of();
     public PlayerDirectory(Path persisted) { this(persisted, uuid -> null); }
     public PlayerDirectory(Path persisted, Function<UUID, String> offlineNames) {
@@ -61,8 +62,15 @@ public final class PlayerDirectory {
     }
     public String name(UUID uuid) { return names.getOrDefault(uuid, "Unknown (" + uuid.toString().substring(0, 8) + ")"); }
     public void publish(Set<UUID> uuids) {
-        Map<UUID, String> copy = new HashMap<>(); uuids.forEach(uuid -> copy.put(uuid, name(uuid))); known = Map.copyOf(copy);
+        publish("stats", uuids);
     }
+    public synchronized void publish(String source, Set<UUID> uuids) {
+        sources.put(source, Set.copyOf(uuids));
+        Map<UUID, String> copy = new HashMap<>();
+        sources.values().forEach(set -> set.forEach(uuid -> copy.put(uuid, name(uuid))));
+        known = Map.copyOf(copy);
+    }
+    public Set<UUID> knownUuids() { return known.keySet(); }
     private Map<UUID, String> searchable() {
         Map<UUID, String> result = new HashMap<>(known);
         liveNames.forEach(result::put);

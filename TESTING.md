@@ -1,18 +1,23 @@
 # Verification
 
-v2.3.0, 8 November 2026: **99 automated tests passed** and the complete
-integration suite passed on both current local server instances:
+v2.4.0-BETA, 18 December 2026: **109 automated unit tests passed** and the
+complete integration suite (statistics + advancements) passed on **all 4**
+supported server versions:
 
-| Server | Runtime | Result | Largest observed entity-tick interval |
-| --- | --- | --- | --- |
-| Paper 26.3 build 190 | Java 25.0.3 | PASS | 189 ms |
-| Folia 26.3 build 3 | Java 25.0.3 | PASS | 150 ms |
+| Server | Runtime | Advancements loaded | Result | Largest observed entity-tick interval |
+| --- | --- | --- | --- | --- |
+| Paper 1.18 build 66 | Java 17 | 95 across 5 categories (5,155 lang entries) | PASS | 188 ms |
+| Paper 1.18.2 build 388 | Java 17 | 95 across 5 categories (5,163 lang entries) | PASS | 155 ms |
+| Paper 26.3 build 190 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 162 ms |
+| Folia 26.3 build 3 | Java 25.0.3 | 126 across 5 categories (8,559 lang entries) | PASS | 201 ms |
 
 These intervals include world and profile processing across the complete local
 test server. They are observations, not an isolated plugin benchmark.
 A production load test with many simultaneous players was not performed.
-Older Paper 1.18/1.18.2 integration runs belong to earlier releases and were not
-repeated for this version.
+
+## Previous run (v2.3.0)
+
+v2.3.0, 8 November 2026: **99 automated tests passed** and passed on Paper 26.3 (189 ms) and Folia 26.3 (150 ms).
 
 ## Build and unit tests
 

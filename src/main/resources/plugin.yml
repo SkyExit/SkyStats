@@ -2,7 +2,7 @@ name: SkyStats
 version: '${project.version}'
 main: de.skystats.SkyStatsPlugin
 api-version: '1.18'
-description: Vanilla statistics, leaderboards and medals
+description: Vanilla statistics, advancements, leaderboards and medals
 folia-supported: ${folia.supported}
 commands:
   stats:
@@ -10,6 +10,12 @@ commands:
     usage: /stats [player]
     permission: stats.use
     permission-message: '§cYou do not have permission to view statistics.'
+  advancements:
+    description: Opens Vanilla advancements, progress and server comparisons.
+    aliases: [adv, advance]
+    usage: /advancements [player]
+    permission: stats.use
+    permission-message: '§cYou do not have permission to view advancements.'
 permissions:
   stats.use:
     description: View your statistics and server leaderboards.

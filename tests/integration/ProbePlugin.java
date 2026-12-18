@@ -1,12 +1,15 @@
 package de.skystats.probe;
 
 import de.skystats.SkyStatsPlugin;
+import de.skystats.data.AdvancementService;
 import de.skystats.data.StatsService;
 import de.skystats.data.StatCatalog;
 import de.skystats.model.*;
 import de.skystats.platform.TaskBridge;
 import de.skystats.ui.*;
 import org.bukkit.*;
+import org.bukkit.advancement.Advancement;
+import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -28,6 +31,7 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
     private long lastTickNanos;
     private volatile boolean complete;
     private StatsService service;
+    private AdvancementService advService;
     private boolean networkPhase;
     private int networkClicks;
 
@@ -36,6 +40,8 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         try {
             var field = SkyStatsPlugin.class.getDeclaredField("service"); field.setAccessible(true);
             service = (StatsService) field.get(getServer().getPluginManager().getPlugin("SkyStats"));
+            var advField = SkyStatsPlugin.class.getDeclaredField("advancementService"); advField.setAccessible(true);
+            advService = (AdvancementService) advField.get(getServer().getPluginManager().getPlugin("SkyStats"));
         } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
         getServer().getPluginManager().registerEvents(this, this);
     }
@@ -68,6 +74,12 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         player.setStatistic(Statistic.STRIDER_ONE_CM, 2000);
         player.setStatistic(Statistic.AVIATE_ONE_CM, 10000);
         player.setStatistic(Statistic.KILL_ENTITY, org.bukkit.entity.EntityType.ZOMBIE, 2);
+        // Award Stone Age live to StatsTester (should rank #3 behind OfflineA and OfflineB).
+        Advancement mineStone = Bukkit.getAdvancement(NamespacedKey.minecraft("story/mine_stone"));
+        if (mineStone != null) {
+            AdvancementProgress prog = player.getAdvancementProgress(mineStone);
+            for (String crit : new ArrayList<>(prog.getRemainingCriteria())) prog.awardCriteria(crit);
+        }
         player.performCommand("stats");
         waitFor(() -> menu(Route.Mode.MAIN), () -> {
             check(holder().getInventory().getSize() == 54, "own-54-slot-menu");
@@ -315,11 +327,206 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 waitFor(() -> player.getOpenInventory().getTopInventory().getItem(22) != null && type(22) == Material.BARRIER, () -> {
                     passed.add("unknown-player-message");
                     check(service.names().complete("Off").contains("OfflineA"), "offline-tab-completion");
-                    finish();
+                    advancementsSuite();
                 });
             }), () -> fail("Player retired"), 80);
         });
     }
+    private void advancementsSuite() {
+        check(advService != null && !advService.catalog().advancements().isEmpty(), "advancement-catalog-loaded");
+        check(advService.catalog().categories().size() >= 5, "vanilla-advancement-categories-loaded");
+        check(advService.catalog().info("minecraft:story/mine_stone") != null, "mine-stone-present-in-catalog");
+        check(advService.catalog().info("minecraft:adventure/adventuring_time") != null, "adventuring-time-present-in-catalog");
+
+        // /advancements, /adv, /advance all open ADV_MAIN
+        player.performCommand("advancements");
+        waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+            scopeBorder(Material.EMERALD, "adv-own-scope");
+            check(type(46) == Material.BOOK, "adv-to-stats-button");
+            check(type(MenuLayout.CENTER) == Material.GOLD_BLOCK, "adv-server-toggle-button");
+            attacks();
+            click(46);
+            waitFor(() -> menu(Route.Mode.MAIN), () -> {
+                passed.add("adv-to-stats-switch-own");
+                click(46);
+                waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                    passed.add("stats-to-adv-switch-own");
+                    player.performCommand("adv");
+                    waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                        passed.add("adv-alias-works");
+                        player.performCommand("advance");
+                        waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                            passed.add("advance-alias-works");
+                            advancementsOtherPlayer();
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    private void advancementsOtherPlayer() {
+        player.performCommand("stats OfflineA");
+        waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
+            click(46);
+            waitFor(() -> menu(Route.Mode.ADV_MAIN) && holder().context().advTarget() != null && holder().context().advTarget().name().equals("OfflineA"), () -> {
+                scopeBorder(Material.DIAMOND, "adv-other-scope");
+                personalNameOnlyInTitle("OfflineA", "adv-other-main");
+                // Switch back to OfflineA's /stats
+                click(46);
+                waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
+                    passed.add("stats-adv-cross-switch-other-player");
+                    click(46);
+                    waitFor(() -> menu(Route.Mode.ADV_MAIN) && holder().context().advTarget().name().equals("OfflineA"), this::advancementsCategoryChecks);
+                });
+            });
+        });
+    }
+
+    private void advancementsCategoryChecks() {
+        int storySlot = advCategorySlot("minecraft:story/root");
+        check(storySlot >= 0, "story-category-slot");
+        click(storySlot);
+        waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
+            int stoneSlot = advSlot("minecraft:story/mine_stone");
+            check(stoneSlot >= 0, "mine-stone-in-story-category");
+            var stoneItem = holder().getInventory().getItem(stoneSlot);
+            check(stoneItem != null && stoneItem.getItemMeta() != null && stoneItem.getItemMeta().hasEnchants(), "completed-advancement-enchanted");
+            String stoneLore = lore(stoneSlot);
+            check(stoneLore.contains("Completed") && stoneLore.contains("2026-01-01"), "completed-advancement-shows-date");
+            check(name(stoneSlot).contains("Stone Age"), "english-advancement-title");
+            click(48);
+            waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                int advSlotIdx = advCategorySlot("minecraft:adventure/root");
+                check(advSlotIdx >= 0, "adventure-category-slot");
+                click(advSlotIdx);
+                waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
+                    int biomesSlot = advSlot("minecraft:adventure/adventuring_time");
+                    check(biomesSlot >= 0, "adventuring-time-in-adventure-category");
+                    var biomesItem = holder().getInventory().getItem(biomesSlot);
+                    check(biomesItem != null && biomesItem.getItemMeta() != null && !biomesItem.getItemMeta().hasEnchants(), "incomplete-advancement-not-enchanted");
+                    String biomesLore = lore(biomesSlot);
+                    check(biomesLore.contains("%") && biomesLore.contains("["), "incomplete-advancement-progress-bar");
+                    check(biomesLore.contains("Challenge"), "advancement-frame-shown");
+                    check(biomesLore.contains("500 XP"), "advancement-reward-xp-shown");
+                    // Open detail checklist
+                    click(biomesSlot);
+                    waitFor(() -> menu(Route.Mode.ADV_DETAIL), () -> {
+                        List<?> detailRows = holder().rows();
+                        check(!detailRows.isEmpty(), "adv-detail-criteria-present");
+                        var firstCrit = (AdvancementMenuRenderer.CriterionRow) detailRows.get(0);
+                        check(!firstCrit.awarded(), "adv-detail-missing-first");
+                        check(detailRows.stream().anyMatch(r -> r instanceof AdvancementMenuRenderer.CriterionRow c && c.awarded() && c.id().contains("plains")), "adv-detail-awarded-plains");
+                        click(48);
+                        waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
+                            click(48);
+                            waitFor(() -> menu(Route.Mode.ADV_MAIN), this::advancementsServerChecks);
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    private void advancementsServerChecks() {
+        // Check Missing Advancements quick view first
+        click(MenuLayout.ADV_QUICK_SLOT);
+        waitFor(() -> menu(Route.Mode.ADV_PERSONAL_CATEGORY), () -> {
+            check(Route.MISSING_CATEGORY.equals(holder().route().advCategory()), "missing-advancements-quick-view");
+            check(holder().rows().stream().noneMatch(r -> r instanceof AdvancementInfo i && i.key().equals("minecraft:story/mine_stone")), "missing-view-excludes-completed");
+            click(48);
+            waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                // Force fresh advancement snapshot so live StatsTester completion is included
+                advService.snapshot(true).whenComplete((snap, err) -> tasks.entity(player, () -> protect(() -> {
+                    if (err != null) throw new IllegalStateException(err);
+                    click(MenuLayout.CENTER);
+                    waitFor(() -> menu(Route.Mode.ADV_SERVER), () -> {
+                        scopeBorder(Material.GOLD_INGOT, "adv-server-scope");
+                        check(!player.getOpenInventory().getTitle().contains("OfflineA"), "adv-server-title-independent");
+                        check(holder().context().advSnapshot().warnings().stream().anyMatch(w -> w.contains("invalid advancements")), "corrupt-advancement-file-warning");
+                        click(MenuLayout.ADV_ALL_SLOT);
+                        waitFor(() -> menu(Route.Mode.ADV_SERVER_CATEGORY), () -> {
+                            check(holder().context().advSnapshot().serverFirst("minecraft:story/mine_stone").name().equals("OfflineA"), "server-first-offline-a");
+                            List<AdvancementSnapshot.PlayerComparison> stoneCmp = holder().context().advSnapshot().comparison("minecraft:story/mine_stone");
+                            check(stoneCmp.size() >= 58, "comparison-contains-all-players");
+                            check(stoneCmp.get(0).name().equals("OfflineA") && stoneCmp.get(0).rank() == 1, "stone-cmp-rank-1-offline-a");
+                            check(stoneCmp.get(1).name().equals("OfflineB") && stoneCmp.get(1).rank() == 2, "stone-cmp-rank-2-offline-b");
+                            check(stoneCmp.get(2).name().equals("StatsTester") && stoneCmp.get(2).rank() == 3, "stone-cmp-rank-3-live-player");
+                            check(!stoneCmp.get(3).done(), "stone-cmp-incomplete-after-done");
+                            List<AdvancementSnapshot.PlayerComparison> biomeCmp = holder().context().advSnapshot().comparison("minecraft:adventure/adventuring_time");
+                            check(biomeCmp.get(0).name().equals("OfflineC") && biomeCmp.get(0).completedRequirements() == 5, "biome-cmp-most-progress-first");
+                            check(biomeCmp.get(1).name().equals("OfflineA") && biomeCmp.get(1).completedRequirements() == 3, "biome-cmp-second-offline-a");
+                            check(biomeCmp.get(2).name().equals("OfflineB") && biomeCmp.get(2).completedRequirements() == 1, "biome-cmp-third-offline-b");
+                            // Open comparison menu for adventuring_time via click (find page or open directly by filtering)
+                            openAdvComparison(holder(), "minecraft:adventure/adventuring_time");
+                        });
+                    });
+                }), () -> fail("Player retired")));
+            });
+        });
+    }
+
+    private void openAdvComparison(StatsHolder current, String key) {
+        int slot = advSlot(key);
+        if (slot >= 0) {
+            click(slot);
+            waitFor(() -> menu(Route.Mode.ADV_COMPARISON) && key.equals(holder().route().advKey()), () -> {
+                check(name(MenuLayout.contentSlot(0)).contains("OfflineC"), "adv-comparison-ui-most-progress-first");
+                Route cmpRoute = holder().route();
+                click(MenuLayout.contentSlot(0));
+                waitFor(() -> menu(Route.Mode.ADV_DETAIL) && holder().context().advTarget().name().equals("OfflineC"), () -> {
+                    passed.add("adv-comparison-click-opens-player-detail");
+                    click(48);
+                    waitFor(() -> menu(Route.Mode.ADV_COMPARISON), () -> {
+                        check(holder().route().equals(cmpRoute), "adv-detail-back-to-same-comparison");
+                        click(48);
+                        waitFor(() -> menu(Route.Mode.ADV_SERVER_CATEGORY), () -> {
+                            click(48);
+                            waitFor(() -> menu(Route.Mode.ADV_SERVER), () -> {
+                                click(MenuLayout.ADV_QUICK_SLOT);
+                                waitFor(() -> menu(Route.Mode.ADV_LEADERBOARD), () -> {
+                                    check(!holder().rows().isEmpty(), "adv-leaderboard-populated");
+                                    Route boardRoute = holder().route();
+                                    click(MenuLayout.contentSlot(0));
+                                    waitFor(() -> menu(Route.Mode.ADV_MAIN), () -> {
+                                        click(48);
+                                        waitFor(() -> menu(Route.Mode.ADV_LEADERBOARD), () -> {
+                                            check(holder().route().equals(boardRoute), "adv-leaderboard-back-to-same-page");
+                                            finish();
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+            return;
+        }
+        int curPage = current.route().page();
+        check(holder().action(53) != null, "adv-next-page-for-" + key);
+        click(53);
+        waitFor(() -> holder().route().page() == curPage + 1, () -> openAdvComparison(holder(), key));
+    }
+
+    private int advCategorySlot(String rootKey) {
+        List<AdvancementCategory> cats = advService.catalog().categories();
+        for (int i = 0; i < cats.size() && i < MenuLayout.ADVANCEMENT_SLOTS.length; i++) {
+            if (cats.get(i).rootKey().equals(rootKey)) return MenuLayout.ADVANCEMENT_SLOTS[i];
+        }
+        return -1;
+    }
+
+    private int advSlot(String key) {
+        Page page = Page.of(holder().rows().size(), holder().route().page());
+        for (int i = page.from(); i < page.to(); i++) {
+            if (holder().rows().get(i) instanceof AdvancementInfo info && info.key().equals(key)) {
+                return MenuLayout.contentSlot(i - page.from());
+            }
+        }
+        return -1;
+    }
+
     private void personalNameOnlyInTitle(String target, String label) {
         check(player.getOpenInventory().getTitle().contains(target), label + "-name-in-title");
         for (ItemStack item : holder().getInventory().getContents()) {

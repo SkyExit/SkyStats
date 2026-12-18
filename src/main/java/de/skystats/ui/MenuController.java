@@ -19,6 +19,8 @@ public final class MenuController {
     private final Plugin plugin;
     private final TaskBridge tasks;
     private final StatsService service;
+    private final AdvancementService advService;
+    private final AdvancementMenuRenderer advRenderer;
     private final StatCatalog catalog;
     private final Labels labels;
     private final HeadFactory heads;
@@ -28,8 +30,15 @@ public final class MenuController {
     private final Map<UUID, Long> refreshTimes = new ConcurrentHashMap<>();
 
     public MenuController(Plugin plugin, TaskBridge tasks, StatsService service, StatCatalog catalog, boolean hideZeros, int cooldown) {
-        this.plugin = plugin; this.tasks = tasks; this.service = service; this.catalog = catalog;
-        this.hideZeros = hideZeros; this.labels = new Labels(); this.heads = new HeadFactory(plugin.getLogger());
+        this(plugin, tasks, service, null, catalog, hideZeros, cooldown);
+    }
+
+    public MenuController(Plugin plugin, TaskBridge tasks, StatsService service, AdvancementService advService,
+                          StatCatalog catalog, boolean hideZeros, int cooldown) {
+        this.plugin = plugin; this.tasks = tasks; this.service = service; this.advService = advService;
+        this.advRenderer = advService == null ? null : new AdvancementMenuRenderer(advService.catalog());
+        this.catalog = catalog; this.hideZeros = hideZeros; this.labels = new Labels();
+        this.heads = new HeadFactory(plugin.getLogger());
         this.refreshCooldownNanos = TimeUnit.SECONDS.toNanos(cooldown);
     }
 
@@ -50,13 +59,38 @@ public final class MenuController {
         }, () -> {});
     }
 
+    public void advancementsCommand(Player viewer, String targetName) {
+        if (advService == null || advRenderer == null) {
+            viewer.sendMessage("§cAdvancements are currently unavailable.");
+            return;
+        }
+        tasks.entity(viewer, () -> {
+            heads.remember(viewer);
+            StatsHolder loading = loading(viewer, Route.advMain(), null);
+            CompletableFuture<UUID> target = targetName == null ? CompletableFuture.completedFuture(viewer.getUniqueId())
+                    : resolveTarget(targetName);
+            target.thenCompose(advService::personal).thenApply(data -> {
+                if (data == null) throw new CompletionException(new IllegalArgumentException("No advancements available yet."));
+                return new StatsHolder.Context(null, null, null, null, null, data);
+            }).whenComplete((context, error) -> tasks.entity(viewer, () -> {
+                if (!current(viewer, loading)) return;
+                if (error != null) failure(viewer, loading, error);
+                else render(viewer, Route.advMain(), context, advService.catalog().categories());
+            }, () -> {}));
+        }, () -> {});
+    }
+
     private CompletableFuture<UUID> resolveTarget(String name) {
         List<UUID> known = service.names().find(name);
         // Only an unknown name during the initial name-index load needs the server scan.
-        return (known.isEmpty() ? service.snapshot(false).thenApply(snapshot -> service.names().find(name))
-                : CompletableFuture.completedFuture(known)).thenApply(found -> {
-            if (found.isEmpty()) throw new IllegalArgumentException("Unknown player or no saved statistics available yet.");
-            if (found.size() > 1) throw new IllegalArgumentException("This name belongs to multiple UUIDs. Please use /stats <UUID>.");
+        CompletableFuture<List<UUID>> lookup = known.isEmpty()
+                ? service.snapshot(false).thenCompose(ignored -> advService == null ? CompletableFuture.completedFuture(service.names().find(name))
+                        : service.names().find(name).isEmpty() ? advService.snapshot(false).thenApply(s -> service.names().find(name))
+                        : CompletableFuture.completedFuture(service.names().find(name)))
+                : CompletableFuture.completedFuture(known);
+        return lookup.thenApply(found -> {
+            if (found.isEmpty()) throw new IllegalArgumentException("Unknown player or no saved data available yet.");
+            if (found.size() > 1) throw new IllegalArgumentException("This name belongs to multiple UUIDs. Please use /stats <UUID> or /advancements <UUID>.");
             return found.get(0);
         });
     }
@@ -78,10 +112,11 @@ public final class MenuController {
         StatsHolder holder = new StatsHolder(viewer.getUniqueId(), route, context, rows);
         holder.attach(Bukkit.createInventory(holder, 54, title));
         for (int i = 45; i < 54; i++) holder.getInventory().setItem(i, item(Material.GRAY_STAINED_GLASS_PANE, " ", List.of()));
-        if (context != null) {
-            ViewScope scope = ViewScope.of(route, viewer.getUniqueId(), context.target().uuid());
+        if (context != null && (route.serverView() || context.targetUuid() != null)) {
+            ViewScope scope = route.serverView() ? ViewScope.SERVER : ViewScope.of(route, viewer.getUniqueId(), context.targetUuid());
+            String borderLabel = route.advancementView() ? scope.advancementLabel() : scope.label();
             for (int row = 0; row < 5; row++) for (int column : new int[] {0, 8}) {
-                holder.getInventory().setItem(row * 9 + column, item(scope.border(), "§e" + scope.label(), List.of()));
+                holder.getInventory().setItem(row * 9 + column, item(scope.border(), "§e" + borderLabel, List.of()));
             }
         }
         return holder;
@@ -92,7 +127,7 @@ public final class MenuController {
     }
     private StatsHolder loading(Player viewer, Route route, StatsHolder.Context context) {
         StatsHolder holder = inventory(viewer, route, context, List.of(), "Loading: " + route.title());
-        holder.getInventory().setItem(22, item(Material.CLOCK, "§eLoading statistics ...", List.of("§7Reading Vanilla data.")));
+        holder.getInventory().setItem(22, item(Material.CLOCK, route.advancementView() ? "§eLoading advancements ..." : "§eLoading statistics ...", List.of("§7Reading Vanilla data.")));
         holder.getInventory().setItem(49, item(Material.PAPER, "§ePlease wait", List.of("§7Loading data ...")));
         backButton(viewer, holder);
         show(viewer, holder);
@@ -101,15 +136,32 @@ public final class MenuController {
     private void failure(Player viewer, StatsHolder loading, Throwable error) {
         Throwable cause = error;
         while (cause.getCause() != null) cause = cause.getCause();
-        String message = cause instanceof IllegalArgumentException ? cause.getMessage() : "Could not load statistics. Please try again.";
-        if (!(cause instanceof IllegalArgumentException)) plugin.getLogger().warning("Statistics request failed: " + cause);
-        loading.getInventory().setItem(22, item(Material.BARRIER, "§cUnable to display statistics", List.of("§7" + message)));
-        loading.getInventory().setItem(49, item(Material.PAPER, "§cLoading failed", List.of("§7Close this menu and try /stats again.")));
+        String message = cause instanceof IllegalArgumentException ? cause.getMessage() : "Could not load data. Please try again.";
+        if (!(cause instanceof IllegalArgumentException)) plugin.getLogger().warning("Menu request failed: " + cause);
+        loading.getInventory().setItem(22, item(Material.BARRIER, loading.route().advancementView() ? "§cUnable to display advancements" : "§cUnable to display statistics", List.of("§7" + message)));
+        loading.getInventory().setItem(49, item(Material.PAPER, "§cLoading failed", List.of("§7Close this menu and try again.")));
         viewer.sendMessage("§c" + message);
     }
 
     private void navigate(Player viewer, Route route, StatsHolder.Context context) {
-        if (route.mode() == Route.Mode.MAIN) { render(viewer, route, context, List.of()); return; }
+        if (route.advancementView()) {
+            navigateAdvancements(viewer, route, context);
+            return;
+        }
+        if (route.mode() == Route.Mode.MAIN) {
+            if (context.target() == null && context.targetUuid() != null) {
+                StatsHolder loading = loading(viewer, route, context);
+                service.personal(context.targetUuid()).whenComplete((stats, error) -> tasks.entity(viewer, () -> {
+                    if (!current(viewer, loading)) return;
+                    if (error != null) failure(viewer, loading, error);
+                    else if (stats == null) failure(viewer, loading, new IllegalArgumentException("No statistics available yet."));
+                    else render(viewer, route, context.withTarget(stats), List.of());
+                }, () -> {}));
+                return;
+            }
+            render(viewer, route, context, List.of());
+            return;
+        }
         StatsHolder loading = loading(viewer, route, context);
         boolean personal = route.mode() == Route.Mode.PERSONAL_CATEGORY || route.mode() == Route.Mode.STATISTIC;
         CompletableFuture<Snapshot> snapshot = !personal && (route.mode() == Route.Mode.SERVER || context.snapshot() == null)
@@ -123,6 +175,33 @@ public final class MenuController {
             if (error != null) failure(viewer, loading, error); else render(viewer, route, prepared.context(), prepared.rows());
         }, () -> {}));
     }
+
+    private void navigateAdvancements(Player viewer, Route route, StatsHolder.Context context) {
+        if (advService == null || advRenderer == null) {
+            viewer.sendMessage("§cAdvancements are currently unavailable.");
+            return;
+        }
+        boolean needsServer = route.serverView();
+        boolean needsTarget = !needsServer && context.advTarget() == null && context.targetUuid() != null;
+        if (!needsTarget && (!needsServer || context.advSnapshot() != null)) {
+            List<?> rows = advRenderer.buildRows(route, context, viewer.getUniqueId());
+            render(viewer, route, context, rows);
+            return;
+        }
+        StatsHolder loading = loading(viewer, route, context);
+        CompletableFuture<StatsHolder.Context> future;
+        if (needsTarget) {
+            future = advService.personal(context.targetUuid()).thenApply(context::withAdvTarget);
+        } else {
+            future = advService.snapshot(false).thenApply(context::withAdvSnapshot);
+        }
+        future.thenCompose(ready -> advService.compute(() -> new Prepared(ready, advRenderer.buildRows(route, ready, viewer.getUniqueId()))))
+                .whenComplete((prepared, error) -> tasks.entity(viewer, () -> {
+                    if (!current(viewer, loading)) return;
+                    if (error != null) failure(viewer, loading, error);
+                    else render(viewer, route, prepared.context(), prepared.rows());
+                }, () -> {}));
+    }
     private static boolean hasComparison(Route route) {
         return route.mode() == Route.Mode.PERSONAL_CATEGORY || route.mode() == Route.Mode.SERVER_CATEGORY
                 || route.mode() == Route.Mode.STATISTIC || route.mode() == Route.Mode.RANKING;
@@ -134,6 +213,59 @@ public final class MenuController {
         return false;
     }
 
+    private void openPlayerAdvancements(Player viewer, StatsHolder origin, UUID uuid, Route destination) {
+        if (!canViewPlayer(viewer, uuid)) return;
+        StatsHolder.ReturnPoint returnTo = new StatsHolder.ReturnPoint(origin.route(), origin.context());
+        StatsHolder.Context pending = origin.context().withReturnTo(returnTo);
+        if (pending.target() != null && !pending.target().uuid().equals(uuid)) pending = pending.withTarget(null);
+        StatsHolder loading = loading(viewer, destination, pending);
+        StatsHolder.Context readyBase = pending;
+        advService.personal(uuid).whenComplete((target, error) -> tasks.entity(viewer, () -> {
+            if (!current(viewer, loading)) return;
+            if (error != null) failure(viewer, loading, error);
+            else if (target == null) failure(viewer, loading, new IllegalArgumentException("No advancements available yet."));
+            else {
+                StatsHolder.Context next = readyBase.withAdvTarget(target);
+                render(viewer, destination, next, advRenderer.buildRows(destination, next, viewer.getUniqueId()));
+            }
+        }, () -> {}));
+    }
+    private void openStatisticsFromAdvancements(Player viewer, StatsHolder origin, boolean server) {
+        if (server) {
+            navigate(viewer, origin.route().child(Route.Mode.SERVER, null, null, null), origin.context());
+            return;
+        }
+        UUID uuid = origin.context().advTarget() != null ? origin.context().advTarget().uuid() : origin.context().targetUuid();
+        if (uuid == null) uuid = viewer.getUniqueId();
+        if (!canViewPlayer(viewer, uuid)) return;
+        StatsHolder.ReturnPoint returnTo = new StatsHolder.ReturnPoint(origin.route(), origin.context());
+        Route destination = Route.main();
+        StatsHolder.Context pending = origin.context().withReturnTo(returnTo);
+        if (origin.context().target() != null && origin.context().target().uuid().equals(uuid)) {
+            render(viewer, destination, pending, List.of());
+            return;
+        }
+        StatsHolder loading = loading(viewer, destination, pending);
+        service.personal(uuid).whenComplete((stats, error) -> tasks.entity(viewer, () -> {
+            if (!current(viewer, loading)) return;
+            if (error != null) failure(viewer, loading, error);
+            else if (stats == null) failure(viewer, loading, new IllegalArgumentException("No statistics available yet."));
+            else render(viewer, destination, pending.withTarget(stats), List.of());
+        }, () -> {}));
+    }
+    private void openAdvancementsFromStatistics(Player viewer, StatsHolder origin, boolean server) {
+        if (advService == null || advRenderer == null) {
+            viewer.sendMessage("§cAdvancements are currently unavailable.");
+            return;
+        }
+        if (server) {
+            navigate(viewer, Route.advServer(origin.route()), origin.context());
+            return;
+        }
+        UUID uuid = origin.context().target() != null ? origin.context().target().uuid() : origin.context().targetUuid();
+        if (uuid == null) uuid = viewer.getUniqueId();
+        openPlayerAdvancements(viewer, origin, uuid, Route.advMain());
+    }
     private void openPlayer(Player viewer, StatsHolder origin, UUID uuid) {
         if (!canViewPlayer(viewer, uuid)) return;
         StatsHolder.ReturnPoint returnTo = new StatsHolder.ReturnPoint(origin.route(), origin.context());
@@ -172,6 +304,20 @@ public final class MenuController {
         Route route = holder.route();
         StatsHolder loading = loading(viewer, route, holder.context());
         StatsHolder.Context previousContext = holder.context();
+        if (route.advancementView()) {
+            if (advService == null) { failure(viewer, loading, new IllegalArgumentException("Advancements are unavailable.")); return; }
+            CompletableFuture<StatsHolder.Context> refreshed = route.serverView()
+                    ? advService.snapshot(true).thenApply(previousContext::withAdvSnapshot)
+                    : advService.personal(previousContext.targetUuid()).thenApply(target -> {
+                        if (target == null) throw new IllegalArgumentException("No advancements available yet.");
+                        return previousContext.withAdvTarget(target);
+                    });
+            refreshed.whenComplete((context, error) -> tasks.entity(viewer, () -> {
+                if (!current(viewer, loading)) return;
+                if (error != null) failure(viewer, loading, error); else navigate(viewer, route, context);
+            }, () -> {}));
+            return;
+        }
         CompletableFuture<StatsHolder.Context> refreshed = route.serverView() || route.mode() == Route.Mode.PROFILE
                 ? service.snapshot(true).thenApply(previousContext::withSnapshot)
                 : service.personal(previousContext.target().uuid()).thenApply(target -> {
@@ -187,6 +333,10 @@ public final class MenuController {
     }
 
     private void render(Player viewer, Route route, StatsHolder.Context context, List<?> rows) {
+        if (route.advancementView()) {
+            renderAdvancements(viewer, route, context, rows);
+            return;
+        }
         Page page = Page.of(rows.size(), route.page());
         route = route.page(page.index());
         Route here = route;
@@ -228,6 +378,12 @@ public final class MenuController {
         if (hasComparison(route)) comparisonItems(holder);
         if (route.mode() == Route.Mode.MAIN) button(holder, 52, item(Material.GOLD_NUGGET, "§6Medal profile", List.of("§7Gold, silver and bronze awards", "§eClick to open")),
                 () -> navigate(viewer, here.child(Route.Mode.PROFILE, null, null, context.target().uuid()), context));
+        if ((route.mode() == Route.Mode.MAIN || route.mode() == Route.Mode.SERVER) && advService != null) {
+            boolean server = route.mode() == Route.Mode.SERVER;
+            button(holder, 46, item(Material.KNOWLEDGE_BOOK, server ? "§bServer advancements" : "§bAdvancements",
+                    List.of(server ? "§7View server-wide advancements" : "§7View advancements and progress", "§eClick to open")),
+                    () -> openAdvancementsFromStatistics(viewer, holder, server));
+        }
         if (route.mode() == Route.Mode.PROFILE) medalSwitch(viewer, holder);
         List<String> status = new ArrayList<>(List.of("§7" + scope.label(), "§7" + route.title(),
                 "§7Entries: " + ValueFormatter.number(route.mode() == Route.Mode.STATISTIC ? 1 : rows.size())));
@@ -241,6 +397,232 @@ public final class MenuController {
         button(holder, 50, item(Material.SUNFLOWER, "§aRefresh", List.of("§7Reload Vanilla data", "§7Server rankings use the configured cache and cooldown.")), () -> refresh(viewer, holder));
         show(viewer, holder);
         if (hasComparison(route) && context.snapshot() == null) loadComparison(viewer, holder);
+    }
+
+    private void renderAdvancements(Player viewer, Route route, StatsHolder.Context context, List<?> rows) {
+        Page page = Page.of(rows.size(), route.page());
+        route = route.page(page.index());
+        Route here = route;
+        ViewScope scope = route.serverView() ? ViewScope.SERVER
+                : ViewScope.of(route, viewer.getUniqueId(), context.targetUuid() == null ? viewer.getUniqueId() : context.targetUuid());
+        String viewedName = context.advTarget() != null ? context.advTarget().name() : context.targetName();
+        if (route.subject() != null && context.advSnapshot() != null && context.advSnapshot().players().containsKey(route.subject())) {
+            viewedName = context.advSnapshot().players().get(route.subject()).name();
+        }
+        String heading = advancementHeading(route);
+        String title = scope == ViewScope.SERVER ? heading + " | Server"
+                : heading + " | " + (scope == ViewScope.PERSONAL ? "You: " : "Player: ") + viewedName;
+        StatsHolder holder = inventory(viewer, route, context, rows, title);
+        AdvancementCatalog advCat = advService.catalog();
+        AdvancementSnapshot snapshot = context.advSnapshot();
+        PlayerAdvancements target = context.advTarget();
+
+        if (route.mode() == Route.Mode.ADV_MAIN || route.mode() == Route.Mode.ADV_SERVER) {
+            boolean server = route.mode() == Route.Mode.ADV_SERVER;
+            List<AdvancementCategory> cats = advCat.categories();
+            if (cats.size() <= MenuLayout.ADVANCEMENT_SLOTS.length) {
+                for (int index = 0; index < Page.CONTENT_SIZE; index++) {
+                    holder.getInventory().setItem(MenuLayout.contentSlot(index), item(Material.BLACK_STAINED_GLASS_PANE, " ", List.of()));
+                }
+                for (int i = 0; i < cats.size(); i++) {
+                    AdvancementCategory cat = cats.get(i);
+                    Route child = here.advChild(server ? Route.Mode.ADV_SERVER_CATEGORY : Route.Mode.ADV_PERSONAL_CATEGORY, cat.rootKey(), null, null);
+                    button(holder, MenuLayout.ADVANCEMENT_SLOTS[i], advRenderer.categoryItem(cat, target, snapshot, server),
+                            () -> navigate(viewer, child, context));
+                }
+                button(holder, MenuLayout.ADV_ALL_SLOT, advRenderer.allAdvancementsItem(target, snapshot, server),
+                        () -> navigate(viewer, here.advChild(server ? Route.Mode.ADV_SERVER_CATEGORY : Route.Mode.ADV_PERSONAL_CATEGORY, Route.ALL_CATEGORY, null, null), context));
+                if (server) {
+                    button(holder, MenuLayout.ADV_QUICK_SLOT, advRenderer.leaderboardButton(snapshot),
+                            () -> navigate(viewer, here.advChild(Route.Mode.ADV_LEADERBOARD, null, null, null), context));
+                    button(holder, MenuLayout.CENTER, item(Material.EMERALD_BLOCK, "§aSwitch to local view",
+                            List.of("§7View individual progress and", "§7missing advancements.", "§eClick to switch")),
+                            () -> switchAdvancementScope(viewer, holder, false));
+                } else {
+                    button(holder, MenuLayout.ADV_QUICK_SLOT, advRenderer.missingAdvancementsItem(target),
+                            () -> navigate(viewer, here.advChild(Route.Mode.ADV_PERSONAL_CATEGORY, Route.MISSING_CATEGORY, null, null), context));
+                    button(holder, MenuLayout.CENTER, item(Material.GOLD_BLOCK, "§6Server advancements",
+                            List.of("§7Compare all players, server firsts", "§7and completion leaderboard.", "§eClick to switch")),
+                            () -> switchAdvancementScope(viewer, holder, true));
+                }
+            } else {
+                for (int i = page.from(); i < page.to(); i++) {
+                    AdvancementCategory cat = (AdvancementCategory) rows.get(i);
+                    Route child = here.advChild(server ? Route.Mode.ADV_SERVER_CATEGORY : Route.Mode.ADV_PERSONAL_CATEGORY, cat.rootKey(), null, null);
+                    button(holder, MenuLayout.contentSlot(i - page.from()), advRenderer.categoryItem(cat, target, snapshot, server),
+                            () -> navigate(viewer, child, context));
+                }
+            }
+            holder.getInventory().setItem(45, advRenderer.summaryItem(here, target, snapshot, server));
+            button(holder, 46, item(Material.BOOK, server ? "§bServer statistics" : "§bStatistics",
+                    List.of(server ? "§7View server leaderboards and medals" : "§7View Vanilla statistics", "§eClick to open")),
+                    () -> openStatisticsFromAdvancements(viewer, holder, server));
+            button(holder, 51, item(server ? Material.EMERALD : Material.GOLD_INGOT, server ? "§aLocal view" : "§6Server view",
+                    List.of("§7Toggle between local and server view.", "§eClick to switch")),
+                    () -> switchAdvancementScope(viewer, holder, !server));
+            button(holder, 52, advRenderer.leaderboardButton(snapshot),
+                    () -> navigate(viewer, here.advChild(Route.Mode.ADV_LEADERBOARD, null, null, null), context));
+        } else if (route.mode() == Route.Mode.ADV_PERSONAL_CATEGORY) {
+            for (int i = page.from(); i < page.to(); i++) {
+                AdvancementInfo info = (AdvancementInfo) rows.get(i);
+                button(holder, MenuLayout.contentSlot(i - page.from()), advRenderer.personalAdvancementItem(info, target),
+                        () -> navigate(viewer, here.advChild(Route.Mode.ADV_DETAIL, info.categoryKey(), info.key(), context.targetUuid()), context));
+            }
+            if (rows.isEmpty()) holder.getInventory().setItem(22, item(Material.PAPER, "§eNo matching advancements", List.of("§7Try changing the filter.")));
+            holder.getInventory().setItem(45, advRenderer.summaryItem(here, target, snapshot, false));
+            boolean missingView = Route.MISSING_CATEGORY.equals(here.advCategory());
+            int curFilter = missingView && here.filterMode() == 0 ? 1 : Math.floorMod(here.filterMode(), AdvancementMenuRenderer.PERSONAL_FILTERS.length);
+            int curSort = missingView && here.sortMode() == 0 ? 1 : Math.floorMod(here.sortMode(), AdvancementMenuRenderer.PERSONAL_SORTS.length);
+            button(holder, 46, item(Material.HOPPER, "§bFilter: §f" + AdvancementMenuRenderer.PERSONAL_FILTERS[curFilter],
+                    List.of("§eClick to cycle filter")),
+                    () -> { Route next = here.withFilter((curFilter + 1) % AdvancementMenuRenderer.PERSONAL_FILTERS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+            String serverCat = missingView ? Route.ALL_CATEGORY : here.advCategory();
+            button(holder, 51, item(Material.GOLD_INGOT, "§6Server view",
+                    List.of("§7Compare all players in this category.", "§eClick to switch")),
+                    () -> navigate(viewer, here.advChild(Route.Mode.ADV_SERVER_CATEGORY, serverCat, null, null), context));
+            button(holder, 52, item(Material.COMPARATOR, "§bSort: §f" + AdvancementMenuRenderer.PERSONAL_SORTS[curSort],
+                    List.of("§eClick to cycle sort order")),
+                    () -> { Route next = here.withSort((curSort + 1) % AdvancementMenuRenderer.PERSONAL_SORTS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+        } else if (route.mode() == Route.Mode.ADV_SERVER_CATEGORY) {
+            for (int i = page.from(); i < page.to(); i++) {
+                AdvancementInfo info = (AdvancementInfo) rows.get(i);
+                button(holder, MenuLayout.contentSlot(i - page.from()), advRenderer.serverAdvancementItem(info, snapshot, viewer.getUniqueId()),
+                        () -> navigate(viewer, here.advChild(Route.Mode.ADV_COMPARISON, info.categoryKey(), info.key(), null), context));
+            }
+            if (rows.isEmpty()) holder.getInventory().setItem(22, item(Material.PAPER, "§eNo matching advancements", List.of("§7Try changing the filter.")));
+            holder.getInventory().setItem(45, advRenderer.summaryItem(here, target, snapshot, true));
+            int curFilter = Math.floorMod(here.filterMode(), AdvancementMenuRenderer.SERVER_FILTERS.length);
+            int curSort = Math.floorMod(here.sortMode(), AdvancementMenuRenderer.SERVER_SORTS.length);
+            button(holder, 46, item(Material.HOPPER, "§bFilter: §f" + AdvancementMenuRenderer.SERVER_FILTERS[curFilter],
+                    List.of("§eClick to cycle filter")),
+                    () -> { Route next = here.withFilter((curFilter + 1) % AdvancementMenuRenderer.SERVER_FILTERS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+            button(holder, 51, item(Material.EMERALD, "§aLocal view",
+                    List.of("§7Switch to local progress view.", "§eClick to switch")),
+                    () -> {
+                        if (context.advTarget() != null) navigate(viewer, here.advChild(Route.Mode.ADV_PERSONAL_CATEGORY, here.advCategory(), null, context.advTarget().uuid()), context);
+                        else openPlayerAdvancements(viewer, holder, viewer.getUniqueId(), here.advChild(Route.Mode.ADV_PERSONAL_CATEGORY, here.advCategory(), null, viewer.getUniqueId()));
+                    });
+            button(holder, 52, item(Material.COMPARATOR, "§bSort: §f" + AdvancementMenuRenderer.SERVER_SORTS[curSort],
+                    List.of("§eClick to cycle sort order")),
+                    () -> { Route next = here.withSort((curSort + 1) % AdvancementMenuRenderer.SERVER_SORTS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+        } else if (route.mode() == Route.Mode.ADV_DETAIL) {
+            AdvancementInfo info = advCat.info(route.advKey());
+            for (int i = page.from(); i < page.to(); i++) {
+                AdvancementMenuRenderer.CriterionRow crit = (AdvancementMenuRenderer.CriterionRow) rows.get(i);
+                holder.getInventory().setItem(MenuLayout.contentSlot(i - page.from()), advRenderer.criterionItem(crit));
+            }
+            if (rows.isEmpty()) holder.getInventory().setItem(22, item(Material.PAPER, "§eNo matching criteria", List.of("§7Try changing the filter.")));
+            if (info != null) {
+                holder.getInventory().setItem(45, advRenderer.detailHeaderCard(info, target, snapshot));
+                button(holder, 46, item(Material.GOLD_BLOCK, "§6Server comparison",
+                        List.of("§7See all players ranked by first", "§7completion and progress.", "§eClick to open")),
+                        () -> navigate(viewer, here.advChild(Route.Mode.ADV_COMPARISON, info.categoryKey(), info.key(), null), context));
+                if (here.parent() != null && here.parent().mode() == Route.Mode.ADV_COMPARISON) {
+                    button(holder, 51, item(Material.SPYGLASS, "§bAll advancements",
+                            List.of("§7Browse this player's advancement menu.", "§eClick to open")),
+                            () -> openPlayerAdvancements(viewer, holder, context.targetUuid(), Route.advMain()));
+                } else if (info.parentKey() != null && advCat.info(info.parentKey()) != null) {
+                    AdvancementInfo parent = advCat.info(info.parentKey());
+                    button(holder, 51, item(parent.iconMaterial(), "§bParent: §f" + parent.title(),
+                            List.of("§7View parent advancement checklist.", "§eClick to open")),
+                            () -> navigate(viewer, here.advChild(Route.Mode.ADV_DETAIL, parent.categoryKey(), parent.key(), context.targetUuid()), context));
+                }
+            }
+            int curFilter = Math.floorMod(here.filterMode(), AdvancementMenuRenderer.DETAIL_FILTERS.length);
+            button(holder, 52, item(Material.HOPPER, "§bShow: §f" + AdvancementMenuRenderer.DETAIL_FILTERS[curFilter],
+                    List.of("§eClick to cycle criteria filter")),
+                    () -> { Route next = here.withFilter((curFilter + 1) % AdvancementMenuRenderer.DETAIL_FILTERS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+        } else if (route.mode() == Route.Mode.ADV_COMPARISON) {
+            AdvancementInfo info = advCat.info(route.advKey());
+            for (int i = page.from(); i < page.to(); i++) {
+                AdvancementSnapshot.PlayerComparison row = (AdvancementSnapshot.PlayerComparison) rows.get(i);
+                int slot = MenuLayout.contentSlot(i - page.from());
+                playerHead(viewer, holder, slot, row.uuid(), row.name(), advRenderer.comparisonTitle(row), advRenderer.comparisonLore(row, info));
+                holder.action(slot, () -> openPlayerAdvancements(viewer, holder, row.uuid(),
+                        here.advChild(Route.Mode.ADV_DETAIL, info == null ? null : info.categoryKey(), here.advKey(), row.uuid())));
+            }
+            if (rows.isEmpty()) holder.getInventory().setItem(22, item(Material.PAPER, "§eNo matching players", List.of("§7Try changing the filter.")));
+            if (info != null) {
+                holder.getInventory().setItem(45, advRenderer.detailHeaderCard(info, null, snapshot));
+                button(holder, 51, item(Material.EMERALD, "§aYour details",
+                        List.of("§7View your checklist for this advancement.", "§eClick to open")),
+                        () -> openPlayerAdvancements(viewer, holder, viewer.getUniqueId(),
+                                here.advChild(Route.Mode.ADV_DETAIL, info.categoryKey(), info.key(), viewer.getUniqueId())));
+            }
+            int curFilter = Math.floorMod(here.filterMode(), AdvancementMenuRenderer.COMPARISON_FILTERS.length);
+            button(holder, 46, item(Material.HOPPER, "§bFilter: §f" + AdvancementMenuRenderer.COMPARISON_FILTERS[curFilter],
+                    List.of("§eClick to cycle player filter")),
+                    () -> { Route next = here.withFilter((curFilter + 1) % AdvancementMenuRenderer.COMPARISON_FILTERS.length); render(viewer, next, context, advRenderer.buildRows(next, context, viewer.getUniqueId())); });
+        } else if (route.mode() == Route.Mode.ADV_LEADERBOARD) {
+            for (int i = page.from(); i < page.to(); i++) {
+                AdvancementSnapshot.LeaderboardEntry entry = (AdvancementSnapshot.LeaderboardEntry) rows.get(i);
+                int slot = MenuLayout.contentSlot(i - page.from());
+                playerHead(viewer, holder, slot, entry.uuid(), entry.name(),
+                        AdvancementMenuRenderer.rankColor(entry.rank()) + "#" + entry.rank() + " " + entry.name(),
+                        advRenderer.leaderboardLore(entry));
+                holder.action(slot, () -> openPlayerAdvancements(viewer, holder, entry.uuid(), Route.advMain()));
+            }
+            if (rows.isEmpty()) holder.getInventory().setItem(22, item(Material.PAPER, "§eNo players tracked yet", List.of("§7No advancement data available.")));
+            holder.getInventory().setItem(45, advRenderer.summaryItem(here, null, snapshot, true));
+            button(holder, 51, item(Material.EMERALD, "§aYour advancements",
+                    List.of("§7Open your personal advancements.", "§eClick to open")),
+                    () -> openPlayerAdvancements(viewer, holder, viewer.getUniqueId(), Route.advMain()));
+        }
+
+        if (page.hasPrevious()) button(holder, 47, decorate(heads.arrow(false), "§ePrevious page", List.of()),
+                () -> render(viewer, here.page(page.index() - 1), context, rows));
+        if (page.hasNext()) button(holder, 53, decorate(heads.arrow(true), "§eNext page", List.of()),
+                () -> render(viewer, here.page(page.index() + 1), context, rows));
+        backButton(viewer, holder);
+
+        List<String> status = new ArrayList<>(List.of("§7" + scope.advancementLabel(), "§7" + heading,
+                "§7Entries: " + ValueFormatter.number(rows.size())));
+        if (scope == ViewScope.SERVER && snapshot != null) {
+            status.add("§7Server snapshot: " + DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(snapshot.createdAt()));
+            snapshot.warnings().stream().limit(5).forEach(warning -> status.add("§e" + warning));
+        } else if (scope != ViewScope.SERVER) {
+            status.add("§7Personal progress read when opened or refreshed.");
+        }
+        if (route.advKey() != null) status.add("§8" + route.advKey());
+        holder.getInventory().setItem(49, item(Material.PAPER, "§bPage " + (page.index() + 1) + " / " + page.count(), status));
+        button(holder, 50, item(Material.SUNFLOWER, "§aRefresh", List.of("§7Reload Vanilla advancements", "§7Server views use the configured cache and cooldown.")),
+                () -> refresh(viewer, holder));
+        show(viewer, holder);
+    }
+
+    private void switchAdvancementScope(Player viewer, StatsHolder holder, boolean toServer) {
+        Route targetRoute = toServer ? Route.advServer(holder.route()) : Route.advMain();
+        if (!toServer && holder.context().advTarget() == null) {
+            openPlayerAdvancements(viewer, holder, viewer.getUniqueId(), targetRoute);
+            return;
+        }
+        navigate(viewer, targetRoute, holder.context());
+    }
+
+    private String advancementHeading(Route route) {
+        AdvancementCatalog advCat = advService.catalog();
+        return switch (route.mode()) {
+            case ADV_PERSONAL_CATEGORY -> {
+                if (Route.MISSING_CATEGORY.equals(route.advCategory())) yield "Missing advancements";
+                if (Route.ALL_CATEGORY.equals(route.advCategory())) yield "All advancements";
+                AdvancementCategory cat = advCat.category(route.advCategory());
+                yield cat != null ? cat.title() : route.title();
+            }
+            case ADV_SERVER_CATEGORY -> {
+                if (Route.ALL_CATEGORY.equals(route.advCategory())) yield "All (Server)";
+                AdvancementCategory cat = advCat.category(route.advCategory());
+                yield cat != null ? "Server: " + cat.title() : route.title();
+            }
+            case ADV_DETAIL -> {
+                AdvancementInfo info = advCat.info(route.advKey());
+                yield info != null ? info.title() : route.title();
+            }
+            case ADV_COMPARISON -> {
+                AdvancementInfo info = advCat.info(route.advKey());
+                yield info != null ? "Compare: " + info.title() : route.title();
+            }
+            default -> route.title();
+        };
     }
 
     private void renderRow(Player viewer, StatsHolder holder, int slot, Object row) {

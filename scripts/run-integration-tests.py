@@ -71,6 +71,40 @@ def fixtures(server, version):
     # Reset the synthetic client's saved death state before connecting again.
     for suffix in (".dat", ".dat_old"):
         (playerdata / f"{offline_uuid('StatsTester')}{suffix}").unlink(missing_ok=True)
+    # Seed Vanilla advancement fixtures matching the modern/classic world layout.
+    adv_dir = server / ("world/players/advancements" if version == "26.3" else "world/advancements")
+    adv_dir.mkdir(parents=True, exist_ok=True)
+    for old_file in adv_dir.glob("*.json"):
+        old_file.unlink(missing_ok=True)
+    adv_data_version = 5023 if version == "26.3" else 2975
+    (adv_dir / f"{offline_uuid('OfflineA')}.json").write_text(json.dumps({
+        "minecraft:story/root": {"criteria": {"tick": "2026-01-01 09:00:00 +0000"}, "done": True},
+        "minecraft:story/mine_stone": {"criteria": {"get_stone": "2026-01-01 10:00:00 +0000"}, "done": True},
+        "minecraft:adventure/adventuring_time": {"criteria": {
+            "minecraft:plains": "2026-01-01 10:05:00 +0000",
+            "minecraft:forest": "2026-01-01 10:10:00 +0000",
+            "minecraft:desert": "2026-01-01 10:15:00 +0000",
+        }, "done": False},
+        "DataVersion": adv_data_version,
+    }), encoding="utf-8")
+    (adv_dir / f"{offline_uuid('OfflineB')}.json").write_text(json.dumps({
+        "minecraft:story/mine_stone": {"criteria": {"get_stone": "2026-01-02 10:00:00 +0000"}, "done": True},
+        "minecraft:adventure/adventuring_time": {"criteria": {
+            "minecraft:plains": "2026-01-02 10:05:00 +0000",
+        }, "done": False},
+        "DataVersion": adv_data_version,
+    }), encoding="utf-8")
+    (adv_dir / f"{offline_uuid('OfflineC')}.json").write_text(json.dumps({
+        "minecraft:adventure/adventuring_time": {"criteria": {
+            "minecraft:plains": "2026-01-03 10:01:00 +0000",
+            "minecraft:forest": "2026-01-03 10:02:00 +0000",
+            "minecraft:desert": "2026-01-03 10:03:00 +0000",
+            "minecraft:taiga": "2026-01-03 10:04:00 +0000",
+            "minecraft:swamp": "2026-01-03 10:05:00 +0000",
+        }, "done": False},
+        "DataVersion": adv_data_version,
+    }), encoding="utf-8")
+    (adv_dir / f"{uuid.uuid4()}.json").write_text('{"minecraft:story/root":', encoding="utf-8")
     nbt_string = lambda value: struct.pack(">H", len(value.encode("utf-8"))) + value.encode("utf-8")
     nbt = b"\x0a\x00\x00\x0a" + nbt_string("bukkit") + b"\x08" + nbt_string("lastKnownName") + nbt_string("OfflineA") + b"\x00\x00"
     (playerdata / f"{offline_uuid('OfflineA')}.dat").write_bytes(gzip.compress(nbt))
@@ -123,7 +157,7 @@ def run_server(name, probe, server_root, java):
         client_log = (server / "integration-client.log").open("w")
         command = [sys.executable, str(ROOT / "tests/integration/client.py"), str(port), version, str(server)]
         client = subprocess.Popen(command, cwd=ROOT, stdout=client_log, stderr=subprocess.STDOUT)
-        deadline = time.monotonic() + 150
+        deadline = time.monotonic() + 180
         result = server / "probe-result.txt"
         while not result.exists() and time.monotonic() < deadline:
             if client.poll() is not None:

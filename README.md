@@ -4,7 +4,38 @@ Vanilla statistics, leaderboards and medals in inventory menus for Paper and Fol
 All plugin text is English. Minecraft item and spawn-egg names use the player's
 client language. SkyStats reads existing statistics and never counts gameplay events.
 
-## v2.3.1
+## v2.4.0-BETA
+
+- Added a complete read-only **Vanilla Advancement Tracker** via `/advancements`
+  (aliases: `/adv`, `/advance`), supporting optional `<name>` or `<UUID>` lookup.
+- Seamless cross-menu switching: open advancements directly from `/stats` (and
+  `/stats <player>` for that player's advancements) and jump back to statistics
+  from any advancement main menu.
+- Browse all advancement categories (Vanilla tabs plus custom datapack tabs),
+  **All Advancements**, and a **Missing Advancements** quick view sorted by
+  highest progress first.
+- Completed advancements are enchanted and display their exact completion date
+  and time. Incomplete advancements are unenchanted and show a visual progress
+  bar plus missing criteria previews. Every menu displays full Minecraft metadata:
+  description, frame (`Task` / `Goal` / `Challenge`), hidden flag, parent,
+  toast/chat-announce flags (in detail view), rewards (XP, recipes, loot tables)
+  and technical ID.
+- Toggle between **local** and **server** views from the main menu or inside any
+  category. Server comparisons always list **all tracked players** (completed and
+  incomplete), sorted by earliest completion first (`#1 Server First!` with exact
+  timestamp and competition ranks), followed by incomplete players sorted by
+  highest progress.
+- Full checklist view shows missing criteria first, then awarded criteria with
+  timestamps and OR-group alternatives. Includes a server-wide **Completion
+  Leaderboard** ranked by completed advancements, server firsts, challenges and
+  goals. Clicking any player in a comparison or leaderboard opens their checklist
+  or advancements and returns to the exact page on Back.
+- Supports both classic (`world/advancements`) and modern
+  (`world/players/advancements`) storage, configured optionally via
+  `advancements-directory` in `config.yml`. Reads live online progress safely on
+  the player's entity scheduler for Folia and Paper/Spigot 1.18–26.3.
+
+### Previous release: v2.3.1
 
 - Click a player in the medal ranking to see their individual awards. Back returns
   to the same medal ranking page.
@@ -49,6 +80,8 @@ client language. SkyStats reads existing statistics and never counts gameplay ev
 - `/stats` opens your statistics.
 - `/stats <name>` opens a known online or offline player's statistics.
 - `/stats <UUID>` resolves ambiguous names, including after online-mode changes.
+- `/advancements` (`/adv`, `/advance`) opens your advancements and progress.
+- `/advancements <name>` or `/advancements <UUID>` opens a known player's advancements.
 - `stats.use` and `stats.others` are granted to everyone by default.
 
 The main menu contains fourteen categories around the server-leaderboard button.
@@ -112,19 +145,20 @@ sha512sum, and downloads Maven and dependencies into the ignored `.tools/` folde
 ./mvnw verify
 ```
 
-Install `target/SkyStats-2.3.1.jar` in the server's `plugins/` folder,
+Install `target/SkyStats-2.4.0-BETA.jar` in the server's `plugins/` folder,
 replacing the previous SkyStats JAR, and restart the server normally.
 No other plugins are required. Gson is shaded into an isolated package.
 The plugin compiles against Spigot 1.18.2 with Java 17 bytecode; newer public
 scheduler and profile APIs are accessed through compatibility adapters.
 
-| Server | Java | Verification |
-| --- | --- | --- |
-| Paper 26.3, build 190 | 25.0.3 | See TESTING.md |
-| Folia 26.3, build 3 | 25.0.3 | See TESTING.md |
+| Server | Java | Advancements | Verification |
+| --- | --- | --- | --- |
+| Paper 1.18, build 66 | 17 | 95 (5 categories) | PASS (See TESTING.md) |
+| Paper 1.18.2, build 388 | 17 | 95 (5 categories) | PASS (See TESTING.md) |
+| Paper 26.3, build 190 | 25.0.3 | 126 (5 categories) | PASS (See TESTING.md) |
+| Folia 26.3, build 3 | 25.0.3 | 126 (5 categories) | PASS (See TESTING.md) |
 
-Earlier releases were also tested on Paper 1.18 build 66 and Paper 1.18.2 build 388.
-Those older servers have not been rerun for v2.3.0. Folia has no 1.18 release.
+Folia has no 1.18 release.
 
 ## Configuration
 
@@ -133,6 +167,7 @@ Those older servers have not been rerun for v2.3.0. Folia has no 1.18 release.
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `stats-directory` | empty | Detect the primary world's shared statistics directory |
+| `advancements-directory` | empty | Detect the primary world's shared advancements directory |
 | `hide-zero-values` | `true` | Hide zero values, except the Play time timers |
 | `cache-seconds` | `30` | Server-snapshot lifetime |
 | `refresh-cooldown-seconds` | `5` | Minimum interval between expensive rebuilds and personal refreshes |

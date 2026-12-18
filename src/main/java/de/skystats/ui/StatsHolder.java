@@ -7,11 +7,28 @@ import java.util.*;
 
 public final class StatsHolder implements InventoryHolder {
     public record ReturnPoint(Route route, Context context) {}
-    public record Context(Snapshot snapshot, PlayerStats target, ReturnPoint returnTo, StatComparison comparison) {
-        public Context(Snapshot snapshot, PlayerStats target) { this(snapshot, target, null, null); }
-        public Context withSnapshot(Snapshot value) { return new Context(value, target, returnTo, null); }
-        public Context withTarget(PlayerStats value) { return new Context(snapshot, value, returnTo, null); }
-        public Context withComparison(StatComparison value) { return new Context(snapshot, target, returnTo, value); }
+    public record Context(Snapshot snapshot, PlayerStats target, ReturnPoint returnTo, StatComparison comparison,
+                          AdvancementSnapshot advSnapshot, PlayerAdvancements advTarget) {
+        public Context(Snapshot snapshot, PlayerStats target) { this(snapshot, target, null, null, null, null); }
+        public Context(Snapshot snapshot, PlayerStats target, ReturnPoint returnTo, StatComparison comparison) {
+            this(snapshot, target, returnTo, comparison, null, null);
+        }
+        public Context withSnapshot(Snapshot value) { return new Context(value, target, returnTo, null, advSnapshot, advTarget); }
+        public Context withTarget(PlayerStats value) { return new Context(snapshot, value, returnTo, null, advSnapshot, advTarget); }
+        public Context withComparison(StatComparison value) { return new Context(snapshot, target, returnTo, value, advSnapshot, advTarget); }
+        public Context withAdvSnapshot(AdvancementSnapshot value) { return new Context(snapshot, target, returnTo, comparison, value, advTarget); }
+        public Context withAdvTarget(PlayerAdvancements value) { return new Context(snapshot, target, returnTo, comparison, advSnapshot, value); }
+        public Context withReturnTo(ReturnPoint value) { return new Context(snapshot, target, value, comparison, advSnapshot, advTarget); }
+        public UUID targetUuid() {
+            if (target != null) return target.uuid();
+            if (advTarget != null) return advTarget.uuid();
+            return null;
+        }
+        public String targetName() {
+            if (target != null) return target.name();
+            if (advTarget != null) return advTarget.name();
+            return "Unknown";
+        }
     }
     private final UUID viewer;
     private final Route route;

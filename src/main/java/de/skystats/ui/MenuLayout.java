@@ -5,6 +5,9 @@ import de.skystats.model.Category;
 /** A symmetric frame around the central leaderboard/medals button. */
 public final class MenuLayout {
     public static final int CENTER = 22;
+    public static final int[] ADVANCEMENT_SLOTS = {11, 13, 15, 20, 24};
+    public static final int ADV_ALL_SLOT = 30;
+    public static final int ADV_QUICK_SLOT = 32;
     private MenuLayout() {}
 
     public static int slot(Category category) {

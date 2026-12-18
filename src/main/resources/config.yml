@@ -1,5 +1,7 @@
 # Empty selects the primary world's stats directory, exactly once across dimensions.
 stats-directory: ''
+# Empty selects the primary world's advancements directory, exactly once across dimensions.
+advancements-directory: ''
 hide-zero-values: true
 cache-seconds: 30
 refresh-cooldown-seconds: 5

@@ -12,6 +12,13 @@ public enum ViewScope {
     private final Material border;
     ViewScope(String label, Material border) { this.label = label; this.border = border; }
     public String label() { return label; }
+    public String advancementLabel() {
+        return switch (this) {
+            case PERSONAL -> "Your advancements";
+            case OTHER -> "Player advancements";
+            case SERVER -> "Server advancements";
+        };
+    }
     public Material border() { return border; }
     public static ViewScope of(Route route, UUID viewer, UUID target) {
         if (route.serverView()) return SERVER;

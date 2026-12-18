@@ -25,5 +25,12 @@ class StatsPathsTest {
     @Test void selectsModernStorageBeforeFirstStatsFileExists() throws Exception {
         Files.createDirectories(root.resolve("players/data"));
         assertEquals(root.resolve("players/stats"), StatsPaths.primaryStatistics(root));
+        assertEquals(root.resolve("players/advancements"), StatsPaths.primaryAdvancements(root));
+    }
+    @Test void resolvesClassicAndDimensionAdvancementPaths() throws Exception {
+        assertEquals(root.resolve("advancements"), StatsPaths.primaryAdvancements(root));
+        for (String dimension : new String[] {"minecraft/overworld", "minecraft/the_nether", "custom/moon"}) {
+            assertEquals(root.resolve("players/advancements"), StatsPaths.primaryAdvancements(root.resolve("dimensions/" + dimension)));
+        }
     }
 }

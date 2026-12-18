@@ -12,11 +12,21 @@ Server leaderboards include known players with saved statistics, including offli
 
 The top three ranks with positive values earn gold, silver or bronze medals. Ties share a rank, so a tie for first produces ranks `1, 1, 3`. The server's medal ranking shows each player's total and their breakdown by tier. Select a player there to see the individual statistics behind their medals. Use Back to return to the same ranking page.
 
+## Track advancements
+
+Run `/advancements` (`/adv`, `/advance`)—or jump straight from `/stats`—to browse every Vanilla and datapack advancement category, check what you still need, and compare your progress with the entire server.
+
+- Completed advancements are enchanted and display their exact completion date and time.
+- Incomplete advancements display a visual progress bar, missing criteria previews, and full Minecraft metadata (description, Task/Goal/Challenge frame, hidden status, parent, rewards and technical ID).
+- Switch between local and server views from any category or main menu.
+- Server comparisons list **all players**: completed players first (sorted by who unlocked it first, highlighting `#1 Server First!`), followed by incomplete players sorted by highest progress.
+- Inspect any advancement's complete criteria checklist (missing first, awarded with timestamps) and view the server-wide completion leaderboard.
+
 ## Install and play
 
 1. Put the SkyStats JAR in your Paper or Folia server's `plugins/` folder.
 2. Restart the server.
-3. Run `/stats` in-game.
+3. Run `/stats` or `/advancements` in-game.
 
 SkyStats requires no additional plugins or client mods. The plugin requires Java 17 or later. Use the Java version required by your server build. Menu text is in English, and Minecraft item and spawn egg names follow the player's client language.
 
@@ -25,6 +35,9 @@ SkyStats requires no additional plugins or client mods. The plugin requires Java
 | `/stats` | Your statistics and the server leaderboards |
 | `/stats <name>` | A known player's profile |
 | `/stats <UUID>` | A specific profile when a name is ambiguous |
+| `/advancements` (`/adv`, `/advance`) | Your advancements, progress and server comparisons |
+| `/advancements <name>` | A known player's advancements |
+| `/advancements <UUID>` | A specific player's advancements when a name is ambiguous |
 
 Both `stats.use` and `stats.others` are granted by default. Server owners can use `stats.others` to control who can open other players' profiles.
 

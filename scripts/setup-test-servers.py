@@ -3,10 +3,12 @@
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import tarfile
 import urllib.request
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".tools"
@@ -32,16 +34,25 @@ def download(url, target, checksum=None):
 
 def java(version):
     target = TOOLS / f"java-{version}"
-    if (target / "bin/java").exists():
+    exe = "bin/java.exe" if os.name == "nt" else "bin/java"
+    if (target / exe).exists():
         return target
-    assets = json.loads(fetch(f"https://api.adoptium.net/v3/assets/latest/{version}/hotspot?architecture=x64&image_type=jdk&os=linux"))
+    platform = "windows" if os.name == "nt" else "linux"
+    assets = json.loads(fetch(f"https://api.adoptium.net/v3/assets/latest/{version}/hotspot?architecture=x64&image_type=jdk&os={platform}"))
     package = assets[0]["binary"]["package"]
-    archive = TOOLS / f"java-{version}.tar.gz"
+    suffix = ".zip" if package["name"].endswith(".zip") else ".tar.gz"
+    archive = TOOLS / f"java-{version}{suffix}"
     download(package["link"], archive, package["checksum"])
     unpack = TOOLS / f"unpack-java-{version}"
+    if unpack.exists():
+        shutil.rmtree(unpack)
     unpack.mkdir(exist_ok=True)
-    with tarfile.open(archive) as tar:
-        tar.extractall(unpack, filter="data")
+    if suffix == ".zip":
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(unpack)
+    else:
+        with tarfile.open(archive) as tar:
+            tar.extractall(unpack, filter="data")
     shutil.move(str(next(unpack.iterdir())), target)
     unpack.rmdir()
     return target
@@ -51,11 +62,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--accept-eula", action="store_true", help="Accept https://www.minecraft.net/eula for local test instances")
     parser.add_argument("--include-paper-1.18", dest="include_paper_118", action="store_true", help="Also prepare the first supported 1.18 release")
+    parser.add_argument("--only", nargs="*", help="Only prepare specific instances (e.g. paper-1.18 paper-1.18.2)")
     args = parser.parse_args()
     TOOLS.mkdir(exist_ok=True)
     instances = [("paper", "1.18.2", 17, 25568), ("paper", "26.3", 25, 25565), ("folia", "26.3", 25, 25566)]
     if args.include_paper_118:
         instances.append(("paper", "1.18", 17, 25569))
+    if args.only:
+        wanted = set(args.only)
+        instances = [item for item in instances if f"{item[0]}-{item[1]}" in wanted]
     for project, version, jdk, port in instances:
         runtime = java(jdk)
         path = SERVERS / f"{project}-{version}"
