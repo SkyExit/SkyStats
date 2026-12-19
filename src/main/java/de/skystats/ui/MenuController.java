@@ -202,7 +202,9 @@ public final class MenuController {
         snapshot.thenCompose(data -> service.compute(() -> {
             StatsHolder.Context ready = context.withSnapshot(data);
             if (MenuRenderer.hasComparison(route) && data != null) {
-                ready = ready.withComparison(StatComparison.of(data, ready.target(), route.category(), route.key(), route.serverView()));
+                StatKey comparisonKey = route.mode() == Route.Mode.CATEGORY_RANKING && route.category() == Category.COMBAT
+                        ? Category.DAMAGE_DEALT_UNIT : route.key();
+                ready = ready.withComparison(StatComparison.of(data, ready.target(), route.category(), comparisonKey, route.serverView()));
             }
             return new Prepared(ready, rows(route, ready));
         })).whenComplete((prepared, error) -> tasks.entity(viewer, () -> {
@@ -262,7 +264,7 @@ public final class MenuController {
             case PERSONAL_CATEGORY -> navigate(viewer,
                     new Route(Route.Mode.SERVER_CATEGORY, route.category(), null, null, 0, Route.server()),
                     context);
-            case SERVER_CATEGORY -> {
+            case SERVER_CATEGORY, CATEGORY_RANKING -> {
                 if (!canViewPlayer(viewer, personalUuid)) return;
                 navigate(viewer,
                         new Route(Route.Mode.PERSONAL_CATEGORY, route.category(), null, null, 0, Route.main()),
@@ -456,6 +458,7 @@ public final class MenuController {
                         .filter(key -> !hideZeros || route.category() == Category.PLAY_TIME || (server ? snapshot.total(key) : context.target().value(key)) > 0)
                         .sorted(Comparator.<StatKey>comparingLong(key -> server ? snapshot.total(key) : context.target().value(key)).reversed().thenComparing(Comparator.naturalOrder())).toList();
             }
+            case CATEGORY_RANKING -> snapshot.categoryRanking(route.category());
             case RANKING -> snapshot.ranking(route.key());
             case MEDALS -> snapshot.medals();
             case PROFILE -> MedalAward.forPlayer(snapshot, route.subject());

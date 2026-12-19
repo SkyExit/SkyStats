@@ -9,7 +9,7 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
     public static final String MISSING_CATEGORY = "__MISSING__";
 
     public enum Mode {
-        MAIN, SERVER, PERSONAL_CATEGORY, SERVER_CATEGORY, STATISTIC, RANKING, MEDALS, PROFILE,
+        MAIN, SERVER, PERSONAL_CATEGORY, SERVER_CATEGORY, CATEGORY_RANKING, STATISTIC, RANKING, MEDALS, PROFILE,
         ADV_MAIN, ADV_SERVER, ADV_PERSONAL_CATEGORY, ADV_SERVER_CATEGORY, ADV_DETAIL, ADV_COMPARISON, ADV_LEADERBOARD
     }
 
@@ -59,7 +59,8 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
     }
 
     public boolean serverView() {
-        return mode == Mode.SERVER || mode == Mode.SERVER_CATEGORY || mode == Mode.RANKING || mode == Mode.MEDALS
+        return mode == Mode.SERVER || mode == Mode.SERVER_CATEGORY || mode == Mode.CATEGORY_RANKING
+                || mode == Mode.RANKING || mode == Mode.MEDALS
                 || mode == Mode.ADV_SERVER || mode == Mode.ADV_SERVER_CATEGORY
                 || mode == Mode.ADV_COMPARISON || mode == Mode.ADV_LEADERBOARD;
     }
@@ -70,6 +71,7 @@ public record Route(Mode mode, Category category, StatKey key, UUID subject, int
             case SERVER -> "Server leaderboards";
             case PERSONAL_CATEGORY -> category.shortName();
             case SERVER_CATEGORY -> "Server: " + category.shortName();
+            case CATEGORY_RANKING -> "Players: " + category.shortName();
             case STATISTIC -> "Statistic details";
             case RANKING -> "Leaderboard";
             case MEDALS -> "Medal ranking";

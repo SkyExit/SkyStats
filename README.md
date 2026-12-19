@@ -4,7 +4,24 @@ Vanilla statistics, leaderboards and medals in inventory menus for Paper and Fol
 All plugin text is English. Minecraft item and spawn-egg names use the player's
 client language. SkyStats reads existing statistics and never counts gameplay events.
 
-## v2.4.1-BETA
+## v2.5.0-BETA
+
+- Added a **Player ranking** leaderboard for every category in the Server view:
+  - Server hub category tooltips now preview the `#1` category leader (including
+    tie counts) and point to both individual statistics and the player ranking.
+  - Inside any server category (`Server: <category>`), footer slot `51` shows a
+    **Player ranking** button with the top three players and your own rank.
+    Clicking it opens the full paginated player-only leaderboard for that category
+    (most blocks mined, most entities killed, longest distance traveled, etc.).
+  - Inside the player leaderboard, footer slot `51` switches back to **Show statistics**
+    without creating Back ping-pong loops; clicking any player opens their profile
+    and returns to the exact ranking page on Back.
+  - Rankings show each player's total, share of the server total and hourly rate
+    (except Play time). `Play time` ranks by Time played (avoiding overlapping
+    timers) and `Combat` ranks by Damage dealt (avoiding incompatible units).
+    Category totals do not award duplicate medals.
+
+### Previous release: v2.4.1-BETA
 
 - Unified `/stats` and `/advancements` into a single `MenuRenderer` with an
   identical 9-slot footer bar on every screen:
@@ -118,7 +135,8 @@ Each inventory has 54 slots: 35 entries, ten side-border items, and a unified
   stat categories and items; completion summary or advancement card for advancements)
 - `47` Scope switch (`Your view` / `Player view` ↔ `Server view`)
 - `48` / `49` / `50` Previous page / Page & status / Next page
-- `51` Primary action (domain switch `Statistics ↔ Advancements` on hubs, Filter
+- `51` Primary action (domain switch `Statistics ↔ Advancements` on hubs,
+  `Player ranking ↔ Show statistics` in server stat categories, Filter
   on advancement lists, Medal-tier jump on medal profiles)
 - `52` Secondary action (Sort on advancement categories, Parent / Player's
   advancements on advancement details)
@@ -183,7 +201,7 @@ sha512sum, and downloads Maven and dependencies into the ignored `.tools/` folde
 ./mvnw verify
 ```
 
-Install `target/SkyStats-2.4.1-BETA.jar` in the server's `plugins/` folder,
+Install `target/SkyStats-2.5.0-BETA.jar` in the server's `plugins/` folder,
 replacing the previous SkyStats JAR, and restart the server normally.
 No other plugins are required. Gson is shaded into an isolated package.
 The plugin compiles against Spigot 1.18.2 with Java 17 bytecode; newer public

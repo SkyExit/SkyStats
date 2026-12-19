@@ -271,6 +271,26 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
         check(lore.contains("OfflineA") && lore.contains("OfflineB") && lore.contains("OfflineC"), "offline-top-three");
         check(lore.contains("1. OfflineA") && lore.contains("1. OfflineB") && lore.contains("3. OfflineC"), "competition-ranks-1-1-3");
         check(lore.contains("4. StatsTester") && lore.contains("100"), "viewer-position-outside-top-three");
+        check(type(MenuLayout.SLOT_PRIMARY_ACTION) == Material.PLAYER_HEAD, "server-category-player-ranking-button");
+        click(MenuLayout.SLOT_PRIMARY_ACTION);
+        waitFor(() -> menu(Route.Mode.CATEGORY_RANKING), () -> {
+            scopeBorder(Material.GOLD_INGOT, "category-ranking-scope");
+            check(type(MenuLayout.contentSlot(0)) == Material.PLAYER_HEAD, "category-ranking-player-heads");
+            check(name(MenuLayout.contentSlot(0)).contains("OfflineA") && lore(MenuLayout.contentSlot(0)).contains("1,050"), "category-ranking-mined-total-offline-a");
+            check(type(MenuLayout.SLOT_PRIMARY_ACTION) == Material.IRON_PICKAXE, "category-ranking-back-to-stats-button");
+            Route catRankRoute = holder().route();
+            click(MenuLayout.contentSlot(0));
+            waitFor(() -> menu(Route.Mode.MAIN) && holder().context().target().name().equals("OfflineA"), () -> {
+                click(MenuLayout.SLOT_BACK);
+                waitFor(() -> menu(Route.Mode.CATEGORY_RANKING), () -> {
+                    check(holder().route().equals(catRankRoute), "category-ranking-player-back-to-same-page");
+                    click(MenuLayout.SLOT_PRIMARY_ACTION);
+                    waitFor(() -> menu(Route.Mode.SERVER_CATEGORY), this::leaderboardDetail);
+                });
+            });
+        });
+    }
+    private void leaderboardDetail() {
         click(MenuLayout.contentSlot(0));
         waitFor(() -> menu(Route.Mode.RANKING) && textured(MenuLayout.contentSlot(3)), () -> {
             check(name(MenuLayout.contentSlot(0)).contains("OfflineA") && name(MenuLayout.contentSlot(1)).contains("OfflineB"), "detail-player-ranking");

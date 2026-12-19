@@ -97,7 +97,7 @@ public final class MenuRenderer {
         ContentFooter footer = switch (route.mode()) {
             case MAIN, SERVER -> renderStatsHub(viewer, holder, here, context, scope);
             case STATISTIC -> renderStatsDetail(viewer, holder, here, context);
-            case PERSONAL_CATEGORY, SERVER_CATEGORY, RANKING, MEDALS, PROFILE ->
+            case PERSONAL_CATEGORY, SERVER_CATEGORY, CATEGORY_RANKING, RANKING, MEDALS, PROFILE ->
                     renderStatsRows(viewer, holder, here, context, rows, page);
             case ADV_MAIN, ADV_SERVER -> renderAdvHub(viewer, holder, here, context, rows, page);
             case ADV_PERSONAL_CATEGORY -> renderAdvPersonalCategory(viewer, holder, here, context, rows, page);
@@ -328,8 +328,21 @@ public final class MenuRenderer {
             List<String> description = new ArrayList<>(List.of("§7" + scope.label()));
             if (category == Category.PLACED) description.add("§7Block placements and planting.");
             if (category == Category.USED) description.add("§7Tools, food, buckets and other item uses.");
-            if (server) description.add("§7Including offline players");
-            description.add("§eClick to open");
+            if (server) {
+                description.add("§7Including offline players");
+                if (context.snapshot() != null) {
+                    List<Snapshot.RankedPlayer> leaders = context.snapshot().categoryRanking(category);
+                    if (!leaders.isEmpty()) {
+                        Snapshot.RankedPlayer first = leaders.get(0);
+                        long tied = leaders.stream().filter(p -> p.rank() == 1).count();
+                        String suffix = tied > 1 ? " (+" + (tied - 1) + " tied)" : "";
+                        description.add("§6#1 " + first.name() + suffix + " – " + ValueFormatter.format(category.rankingUnit(), first.value()));
+                    }
+                }
+                description.add("§eClick to browse stats & player ranking");
+            } else {
+                description.add("§eClick to open");
+            }
             button(holder, MenuLayout.slot(category), item(Material.valueOf(category.icon()), "§b" + category.title(), description),
                     () -> actions.navigate(viewer, child, context));
         }
@@ -376,6 +389,12 @@ public final class MenuRenderer {
         if (here.mode() == Route.Mode.MEDALS) {
             return ContentFooter.of(medalRankingSummary(rows));
         }
+        if (here.mode() == Route.Mode.SERVER_CATEGORY) {
+            return ContentFooter.withActions(comparisonCard(holder), categoryRankingAction(viewer, holder), null);
+        }
+        if (here.mode() == Route.Mode.CATEGORY_RANKING) {
+            return ContentFooter.withActions(comparisonCard(holder), categoryStatsAction(viewer, holder), null);
+        }
         return ContentFooter.of(comparisonCard(holder));
     }
 
@@ -411,14 +430,33 @@ public final class MenuRenderer {
             boolean defaultName = labels.usesItemName(key);
             holder.getInventory().setItem(slot, decorate(icon, defaultName ? null : "§b" + labels.name(key), lore));
         } else if (row instanceof Snapshot.RankedPlayer player) {
-            playerHead(viewer, holder, slot, player.uuid(), player.name(),
-                    medalColor(player.rank()) + "#" + player.rank() + " " + player.name(),
-                    List.of("§7Value: §f" + ValueFormatter.format(route.key(), player.value()),
-                            "§7" + medalName(player.rank()),
-                            "§eClick for player statistics",
-                            "§8" + player.uuid(),
-                            "§8" + route.key().technicalName()));
-            holder.action(slot, () -> actions.openStatsPlayer(viewer, holder, player.uuid()));
+            if (route.mode() == Route.Mode.CATEGORY_RANKING) {
+                Category category = route.category();
+                StatKey unit = category.rankingUnit();
+                long serverTotal = context.snapshot().categoryTotal(category);
+                PlayerStats playerStats = context.snapshot().players().get(player.uuid());
+                long playerTicks = playerStats == null ? 0L : playerStats.value(PLAY_TIME);
+                List<String> lore = new ArrayList<>();
+                lore.add("§7" + category.rankingLabel() + ": §f" + ValueFormatter.format(unit, player.value()));
+                lore.add("§7Share of server: §f" + ValueFormatter.share(player.value(), serverTotal));
+                if (category != Category.PLAY_TIME) {
+                    lore.add("§7Rate: §f" + ValueFormatter.hourly(unit, player.value(), playerTicks));
+                }
+                lore.add("§eClick for player statistics");
+                lore.add("§8" + player.uuid());
+                playerHead(viewer, holder, slot, player.uuid(), player.name(),
+                        medalColor(player.rank()) + "#" + player.rank() + " " + player.name(), lore);
+                holder.action(slot, () -> actions.openStatsPlayer(viewer, holder, player.uuid()));
+            } else {
+                playerHead(viewer, holder, slot, player.uuid(), player.name(),
+                        medalColor(player.rank()) + "#" + player.rank() + " " + player.name(),
+                        List.of("§7Value: §f" + ValueFormatter.format(route.key(), player.value()),
+                                "§7" + medalName(player.rank()),
+                                "§eClick for player statistics",
+                                "§8" + player.uuid(),
+                                "§8" + route.key().technicalName()));
+                holder.action(slot, () -> actions.openStatsPlayer(viewer, holder, player.uuid()));
+            }
         } else if (row instanceof Snapshot.Medals medals) {
             playerHead(viewer, holder, slot, medals.uuid(), medals.name(),
                     "§b#" + medals.rank() + " " + medals.name(),
@@ -504,6 +542,9 @@ public final class MenuRenderer {
             if (holder.route().category() == Category.PLAY_TIME && holder.route().key() == null) {
                 lore.add("§7Time played; overlapping timers are not added.");
             }
+            if (holder.route().mode() == Route.Mode.CATEGORY_RANKING && holder.route().category() == Category.COMBAT) {
+                lore.add("§7Ranked by Damage dealt; combat stats use different units.");
+            }
             lore.add("");
             if (!server) lore.add("§7Personal rate: §f" + ValueFormatter.hourly(comparison.unit(), comparison.personal(), comparison.personalTicks()));
             lore.add("§7Server rate: §f" + ValueFormatter.hourly(comparison.unit(), comparison.server(), comparison.serverTicks()));
@@ -519,6 +560,45 @@ public final class MenuRenderer {
         return item(Material.CHEST, "§eComparison unavailable", List.of(
                 "§7Server comparison is unavailable.",
                 "§7Refresh to try again; personal values remain available."));
+    }
+
+    private FooterAction categoryRankingAction(Player viewer, StatsHolder holder) {
+        Category category = holder.route().category();
+        StatKey unit = category.rankingUnit();
+        Snapshot snapshot = holder.context().snapshot();
+        List<String> lore = new ArrayList<>();
+        lore.add("§7" + category.rankingDescription());
+        if (category == Category.COMBAT) lore.add("§7Combat stats use different units.");
+        if (category == Category.PLAY_TIME) lore.add("§7Overlapping timers are not added.");
+        if (snapshot != null) {
+            List<Snapshot.RankedPlayer> leaders = snapshot.categoryRanking(category).stream().limit(3).toList();
+            if (!leaders.isEmpty()) {
+                lore.add("");
+                leaders.forEach(player -> lore.add(categoryPlacement(player, unit)));
+                Snapshot.RankedPlayer own = snapshot.categoryPosition(category, viewer.getUniqueId());
+                if (leaders.stream().noneMatch(player -> player.uuid().equals(viewer.getUniqueId()))) {
+                    lore.add("");
+                    lore.add(own == null ? "§e–. " + viewer.getName() + " – " + ValueFormatter.format(unit, 0)
+                            : "§eYour rank: " + categoryPlacement(own, unit));
+                }
+            }
+        }
+        lore.add("");
+        lore.add("§eClick to open player leaderboard");
+        return new FooterAction(item(Material.PLAYER_HEAD, "§6Player ranking", lore),
+                () -> actions.navigate(viewer, holder.route().child(Route.Mode.CATEGORY_RANKING, category, null, null), holder.context()));
+    }
+
+    private FooterAction categoryStatsAction(Player viewer, StatsHolder holder) {
+        Category category = holder.route().category();
+        Route parent = holder.route().parent();
+        Route destination = parent != null && parent.mode() == Route.Mode.SERVER_CATEGORY && parent.category() == category
+                ? parent
+                : new Route(Route.Mode.SERVER_CATEGORY, category, null, null, 0, Route.server());
+        return new FooterAction(
+                item(Material.valueOf(category.icon()), "§bShow statistics",
+                        List.of("§7View individual statistics in " + category.title() + ".", "§eClick to switch")),
+                () -> actions.navigate(viewer, destination, holder.context()));
     }
 
     private FooterAction medalSwitchAction(Player viewer, StatsHolder holder) {
@@ -771,6 +851,7 @@ public final class MenuRenderer {
 
     public static boolean hasComparison(Route route) {
         return route.mode() == Route.Mode.PERSONAL_CATEGORY || route.mode() == Route.Mode.SERVER_CATEGORY
+                || route.mode() == Route.Mode.CATEGORY_RANKING
                 || route.mode() == Route.Mode.STATISTIC || route.mode() == Route.Mode.RANKING;
     }
 
@@ -780,6 +861,11 @@ public final class MenuRenderer {
             lore.add("§7Includes falls, void and other unrecorded causes.");
             lore.add("§7Vanilla does not store these causes separately.");
         }
+    }
+
+    private static String categoryPlacement(Snapshot.RankedPlayer player, StatKey unit) {
+        return medalColor(player.rank()) + player.rank() + ". " + player.name() + " – "
+                + ValueFormatter.format(unit, player.value());
     }
 
     private static String placement(Snapshot.RankedPlayer player, StatKey key) {

@@ -235,4 +235,92 @@ class MenuControllerTest {
         assertEquals(Route.Mode.PERSONAL_CATEGORY, holder(player).route().mode());
         assertEquals(Category.MINED, holder(player).route().category());
     }
+
+    @Test void categoryPlayerLeaderboardRanksByCategoryTotalPaginatesAndNavigatesCleanly() {
+        StatKey dirt = new StatKey("minecraft:mined", "minecraft:dirt");
+        StatKey damageDealt = new StatKey("minecraft:custom", "minecraft:damage_dealt");
+        StatKey damageTaken = new StatKey("minecraft:custom", "minecraft:damage_taken");
+        Map<UUID, PlayerStats> updated = new HashMap<>();
+        for (int i = 0; i < 45; i++) {
+            UUID id = UUID.randomUUID();
+            long stoneVal = i == 0 ? 100L : 50L - i;
+            long dirtVal = i == 1 ? 200L : 1L;
+            updated.put(id, new PlayerStats(id, "C" + i, Map.of(
+                    STONE, stoneVal,
+                    dirt, dirtVal,
+                    damageDealt, 10L + i,
+                    damageTaken, 500L)));
+        }
+        profiles.clear();
+        profiles.putAll(updated);
+        useSnapshot(Snapshot.aggregate(profiles, List.of()));
+
+        Player player = viewer();
+        menus.command(player, null);
+        click(player, MenuLayout.SLOT_SCOPE);
+        assertEquals(Route.Mode.SERVER, holder(player).route().mode());
+
+        // Enter SERVER_CATEGORY for MINED and verify Player ranking button at slot 51.
+        click(player, MenuLayout.slot(Category.MINED));
+        assertEquals(Route.Mode.SERVER_CATEGORY, holder(player).route().mode());
+        verify(holder(player).getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_PRIMARY_ACTION),
+                argThat(item -> item != null && item.getType() == Material.PLAYER_HEAD));
+
+        // Open CATEGORY_RANKING: C1 (49 + 200 = 249) must beat C0 (100 + 1 = 101).
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        assertEquals(Category.MINED, holder(player).route().category());
+        assertUnifiedFooter(player);
+        Snapshot.RankedPlayer first = (Snapshot.RankedPlayer) holder(player).rows().get(0);
+        assertEquals("C1", first.name());
+        assertEquals(249L, first.value());
+        assertEquals(1, first.rank());
+        verify(holder(player).getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_PRIMARY_ACTION),
+                argThat(item -> item != null && item.getType() == Material.valueOf(Category.MINED.icon())));
+
+        // Paginate to page 1, click player respecting stats.others, return to exact page.
+        click(player, MenuLayout.SLOT_NEXT);
+        assertEquals(1, holder(player).route().page());
+        Route page1 = holder(player).route();
+        Snapshot.RankedPlayer targetRow = (Snapshot.RankedPlayer) holder(player).rows().get(Page.CONTENT_SIZE);
+        when(player.hasPermission("stats.others")).thenReturn(false);
+        click(player, MenuLayout.contentSlot(0));
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        when(player.hasPermission("stats.others")).thenReturn(true);
+
+        click(player, MenuLayout.contentSlot(0));
+        assertEquals(Route.Mode.MAIN, holder(player).route().mode());
+        assertEquals(targetRow.uuid(), holder(player).context().target().uuid());
+        click(player, MenuLayout.SLOT_BACK);
+        assertEquals(page1, holder(player).route());
+
+        // Refresh keeps player on CATEGORY_RANKING.
+        click(player, MenuLayout.SLOT_REFRESH);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        assertEquals(Category.MINED, holder(player).route().category());
+
+        // Toggle back to SERVER_CATEGORY via slot 51; Back must go directly to SERVER (no ping-pong).
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.SERVER_CATEGORY, holder(player).route().mode());
+        click(player, MenuLayout.SLOT_BACK);
+        assertEquals(Route.Mode.SERVER, holder(player).route().mode());
+
+        // Scope switch on CATEGORY_RANKING switches cleanly to PERSONAL_CATEGORY.
+        click(player, MenuLayout.slot(Category.MINED));
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        click(player, MenuLayout.SLOT_SCOPE);
+        assertEquals(Route.Mode.PERSONAL_CATEGORY, holder(player).route().mode());
+        assertEquals(Category.MINED, holder(player).route().category());
+
+        // COMBAT keeps unit() == null on SERVER_CATEGORY, uses DAMAGE_DEALT_UNIT on CATEGORY_RANKING.
+        click(player, MenuLayout.SLOT_BACK);
+        click(player, MenuLayout.SLOT_SCOPE);
+        click(player, MenuLayout.slot(Category.COMBAT));
+        assertEquals(Route.Mode.SERVER_CATEGORY, holder(player).route().mode());
+        assertNull(holder(player).context().comparison().unit());
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        assertEquals(Category.DAMAGE_DEALT_UNIT, holder(player).context().comparison().unit());
+    }
 }

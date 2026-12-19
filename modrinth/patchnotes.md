@@ -1,6 +1,6 @@
-## SkyStats | 2.4.1-BETA
-- Unified `/stats` and `/advancements` rendering into a single `MenuRenderer` with an identical 9-slot footer bar on every screen.
-- Fixed footer positions: Back/Close (`45`), Context/Summary info card (`46`), universal Scope switch (`47`, Emerald/Diamond ↔ Gold), pagination (`48`/`49`/`50`), primary contextual action (`51`: Statistics ↔ Advancements on hubs, Filter on lists, Medal-tier jump on profiles), secondary contextual action (`52`: Sort / Parent / Player's advancements), and Refresh (`53`).
-- Combined statistics category and item totals, server share, and hourly play-time rates into one clean hover card at slot `46`.
-- Eliminated duplicate hub buttons: center slot (`22`) now holds Medal profile / Medal ranking on `/stats` and Missing Advancements / Completion Leaderboard on `/advancements` (with All Advancements directly below at `31`).
-- Unified in-place scope and domain switching eliminates Back ping-pong loops and preserves `returnTo` across cross-menu navigation (including custom datapacks with more than 5 advancement tabs).
+## SkyStats | 2.5.0-BETA
+- Added a **Player ranking** leaderboard for every category in the Server view to show who leads overall in each category (most blocks mined, most entities killed, most distance traveled, most play time, and more).
+- Server hub category buttons now preview the current `#1` leader (with tie count).
+- Added the `Player ranking ↔ Show statistics` toggle at footer slot `51` inside server category screens, showing the top three and your own rank right in the button tooltip.
+- Each ranked player displays their category total, share of the server total, and hourly rate (except Play time). `Play time` uses Time played only and `Combat` ranks by Damage dealt. Category totals do not award duplicate medals.
+- Clicking any player opens their profile and returns to the exact leaderboard page on Back; switching between statistics and player ranking avoids Back ping-pong loops.

@@ -78,4 +78,76 @@ class SnapshotTest {
             assertEquals(3, result.medals().size());
         });
     }
+
+    @Test void categoryRankingsSumValuesApplyCompetitionRanksAndDoNotAwardExtraMedals() {
+        StatKey dirt = new StatKey("minecraft:mined", "minecraft:dirt");
+        PlayerStats anna = player("Anna", Map.of(STONE, 10L, dirt, 20L));
+        PlayerStats ben = player("Ben", Map.of(STONE, 25L, dirt, 5L));
+        PlayerStats chris = player("Chris", Map.of(STONE, 15L));
+        PlayerStats dana = player("Dana", Map.of(STONE, 0L, dirt, 0L));
+        Snapshot result = snapshot(chris, dana, ben, anna);
+
+        assertEquals(75L, result.categoryTotal(Category.MINED));
+        List<Snapshot.RankedPlayer> ranking = result.categoryRanking(Category.MINED);
+        assertEquals(List.of("Anna", "Ben", "Chris"), ranking.stream().map(Snapshot.RankedPlayer::name).toList());
+        assertEquals(List.of(30L, 30L, 15L), ranking.stream().map(Snapshot.RankedPlayer::value).toList());
+        assertEquals(List.of(1, 1, 3), ranking.stream().map(Snapshot.RankedPlayer::rank).toList());
+        assertEquals(1, result.categoryPosition(Category.MINED, anna.uuid()).rank());
+        assertNull(result.categoryPosition(Category.MINED, dana.uuid()));
+
+        // Medals must still only come from individual statistics (STONE and dirt).
+        long totalMedals = result.medals().stream().mapToLong(Snapshot.Medals::total).sum();
+        assertEquals(5L, totalMedals);
+
+        Snapshot saturated = snapshot(
+                player("MaxA", Map.of(STONE, Long.MAX_VALUE, dirt, 10L)),
+                player("MaxB", Map.of(STONE, 5L)));
+        assertEquals(Long.MAX_VALUE, saturated.categoryPosition(Category.MINED,
+                UUID.nameUUIDFromBytes("MaxA".getBytes(java.nio.charset.StandardCharsets.UTF_8))).value());
+        assertEquals(Long.MAX_VALUE, saturated.categoryTotal(Category.MINED));
+    }
+
+    @Test void categoryRankingsHandleKilledDeathsMovementPlayTimeAndCombatRules() {
+        StatKey zombieKill = new StatKey("minecraft:killed", "minecraft:zombie");
+        StatKey playerKillTyped = new StatKey("minecraft:killed", "minecraft:player");
+        StatKey playerKillCustom = new StatKey("minecraft:custom", "minecraft:player_kills");
+        StatKey deathsTotal = new StatKey("minecraft:custom", "minecraft:deaths");
+        StatKey zombieDeath = new StatKey("minecraft:killed_by", "minecraft:zombie");
+        StatKey sprint = new StatKey("minecraft:custom", "minecraft:sprint_one_cm");
+        StatKey playTime = new StatKey("minecraft:custom", "minecraft:play_time");
+        StatKey restTime = new StatKey("minecraft:custom", "minecraft:time_since_rest");
+        StatKey damageDealt = new StatKey("minecraft:custom", "minecraft:damage_dealt");
+        StatKey damageTaken = new StatKey("minecraft:custom", "minecraft:damage_taken");
+
+        Map<StatKey, Long> values = new HashMap<>();
+        values.put(zombieKill, 10L);
+        values.put(playerKillTyped, 4L);
+        values.put(playerKillCustom, 4L);
+        values.put(deathsTotal, 12L);
+        values.put(zombieDeath, 5L);
+        values.put(WALK, 300L);
+        values.put(sprint, 700L);
+        values.put(playTime, 72000L);
+        values.put(restTime, 90000L);
+        values.put(damageDealt, 150L);
+        values.put(damageTaken, 500L);
+        PlayerStats a = player("Alice", values);
+        Snapshot result = snapshot(a);
+
+        // Player kills are canonicalized once (10 + 4 = 14).
+        assertEquals(14L, result.categoryTotal(Category.KILLED));
+        // Deaths = zombie (5) + unknown residual (12 - 5 = 7) = 12.
+        assertEquals(12L, result.categoryTotal(Category.KILLED_BY));
+        // Movement sums all distance stats (300 + 700 = 1000).
+        assertEquals(1000L, result.categoryTotal(Category.MOVEMENT));
+        // Play time uses play_time only, not overlapping timers.
+        assertEquals(72000L, result.categoryTotal(Category.PLAY_TIME));
+        // Combat ranks by damage_dealt only.
+        assertEquals(150L, result.categoryTotal(Category.COMBAT));
+        assertEquals(150L, Category.COMBAT.playerValue(a));
+        assertEquals(72000L, Category.PLAY_TIME.playerValue(a));
+        assertEquals(14L, Category.KILLED.playerValue(a));
+        assertEquals(12L, Category.KILLED_BY.playerValue(a));
+        assertEquals(1000L, Category.MOVEMENT.playerValue(a));
+    }
 }
