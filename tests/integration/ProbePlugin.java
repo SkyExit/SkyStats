@@ -116,18 +116,27 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 check(type(MenuLayout.SLOT_INFO) == Material.CHEST && lore(MenuLayout.SLOT_INFO).contains("Personal total:") && lore(MenuLayout.SLOT_INFO).contains("Share of server:"), "lazy-category-totals-and-server-share");
                 check(type(MenuLayout.SLOT_INFO) == Material.CHEST && lore(MenuLayout.SLOT_INFO).contains("/ hour"), "category-play-time-rates");
                 personalNameOnlyInTitle("StatsTester", "own-category");
-                click(MenuLayout.SLOT_SCOPE);
-                waitFor(() -> menu(Route.Mode.SERVER_CATEGORY), () -> {
-                    passed.add("in-category-scope-switch-to-server");
-                    click(MenuLayout.SLOT_SCOPE);
+                check(type(MenuLayout.SLOT_PRIMARY_ACTION) == Material.PLAYER_HEAD, "personal-category-player-ranking-button");
+                click(MenuLayout.SLOT_PRIMARY_ACTION);
+                waitFor(() -> menu(Route.Mode.CATEGORY_RANKING), () -> {
+                    passed.add("personal-category-opens-player-ranking");
+                    click(MenuLayout.SLOT_BACK);
                     waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().context().comparison() != null, () -> {
-                        passed.add("in-category-scope-switch-to-personal");
-                        click(MenuLayout.contentSlot(0));
-                        waitFor(() -> menu(Route.Mode.STATISTIC) && holder().context().comparison() != null, () -> {
-                            check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 100") && lore(MenuLayout.SLOT_INFO).contains("Server total: 2,600"), "individual-item-comparison");
-                            click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY), () -> {
-                                click(MenuLayout.SLOT_BACK);
-                                waitFor(() -> menu(Route.Mode.MAIN), this::updatedCategories);
+                        passed.add("player-ranking-back-to-personal-category");
+                        click(MenuLayout.SLOT_SCOPE);
+                        waitFor(() -> menu(Route.Mode.SERVER_CATEGORY), () -> {
+                            passed.add("in-category-scope-switch-to-server");
+                            click(MenuLayout.SLOT_SCOPE);
+                            waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY) && holder().context().comparison() != null, () -> {
+                                passed.add("in-category-scope-switch-to-personal");
+                                click(MenuLayout.contentSlot(0));
+                                waitFor(() -> menu(Route.Mode.STATISTIC) && holder().context().comparison() != null, () -> {
+                                    check(lore(MenuLayout.SLOT_INFO).contains("Personal total: 100") && lore(MenuLayout.SLOT_INFO).contains("Server total: 2,600"), "individual-item-comparison");
+                                    click(MenuLayout.SLOT_BACK); waitFor(() -> menu(Route.Mode.PERSONAL_CATEGORY), () -> {
+                                        click(MenuLayout.SLOT_BACK);
+                                        waitFor(() -> menu(Route.Mode.MAIN), this::updatedCategories);
+                                    });
+                                });
                             });
                         });
                     });
@@ -563,7 +572,10 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
 
     private void personalNameOnlyInTitle(String target, String label) {
         check(player.getOpenInventory().getTitle().contains(target), label + "-name-in-title");
-        for (ItemStack item : holder().getInventory().getContents()) {
+        ItemStack[] contents = holder().getInventory().getContents();
+        for (int slot = 0; slot < contents.length; slot++) {
+            if (slot == MenuLayout.SLOT_PRIMARY_ACTION && holder().route().mode() == Route.Mode.PERSONAL_CATEGORY) continue;
+            ItemStack item = contents[slot];
             if (item == null || !item.hasItemMeta()) continue;
             var meta = item.getItemMeta();
             check(!meta.hasDisplayName() || !ChatColor.stripColor(meta.getDisplayName()).contains(target), label + "-no-name-in-item", false);

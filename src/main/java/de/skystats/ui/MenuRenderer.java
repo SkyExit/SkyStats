@@ -389,7 +389,7 @@ public final class MenuRenderer {
         if (here.mode() == Route.Mode.MEDALS) {
             return ContentFooter.of(medalRankingSummary(rows));
         }
-        if (here.mode() == Route.Mode.SERVER_CATEGORY) {
+        if (here.mode() == Route.Mode.PERSONAL_CATEGORY || here.mode() == Route.Mode.SERVER_CATEGORY) {
             return ContentFooter.withActions(comparisonCard(holder), categoryRankingAction(viewer, holder), null);
         }
         if (here.mode() == Route.Mode.CATEGORY_RANKING) {

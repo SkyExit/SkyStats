@@ -4,7 +4,14 @@ Vanilla statistics, leaderboards and medals in inventory menus for Paper and Fol
 All plugin text is English. Minecraft item and spawn-egg names use the player's
 client language. SkyStats reads existing statistics and never counts gameplay events.
 
-## v2.5.0-BETA
+## v2.5.1-BETA
+
+- The **Player ranking** button at footer slot `51` is now always shown in
+  statistics category views (your view, other players' views, and the server view),
+  not only in the server view. Returning with Back brings you back to the
+  originating category page.
+
+### Previous release: v2.5.0-BETA
 
 - Added a **Player ranking** leaderboard for every category in the Server view:
   - Server hub category tooltips now preview the `#1` category leader (including
@@ -136,7 +143,7 @@ Each inventory has 54 slots: 35 entries, ten side-border items, and a unified
 - `47` Scope switch (`Your view` / `Player view` ↔ `Server view`)
 - `48` / `49` / `50` Previous page / Page & status / Next page
 - `51` Primary action (domain switch `Statistics ↔ Advancements` on hubs,
-  `Player ranking ↔ Show statistics` in server stat categories, Filter
+  `Player ranking ↔ Show statistics` in stat categories, Filter
   on advancement lists, Medal-tier jump on medal profiles)
 - `52` Secondary action (Sort on advancement categories, Parent / Player's
   advancements on advancement details)
@@ -201,7 +208,7 @@ sha512sum, and downloads Maven and dependencies into the ignored `.tools/` folde
 ./mvnw verify
 ```
 
-Install `target/SkyStats-2.5.0-BETA.jar` in the server's `plugins/` folder,
+Install `target/SkyStats-2.5.1-BETA.jar` in the server's `plugins/` folder,
 replacing the previous SkyStats JAR, and restart the server normally.
 No other plugins are required. Gson is shaded into an isolated package.
 The plugin compiles against Spigot 1.18.2 with Java 17 bytecode; newer public

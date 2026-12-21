@@ -323,4 +323,42 @@ class MenuControllerTest {
         assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
         assertEquals(Category.DAMAGE_DEALT_UNIT, holder(player).context().comparison().unit());
     }
+
+    @Test void personalCategoryAlwaysShowsPlayerRankingButtonAndNavigatesCleanly() {
+        Player player = viewer();
+        CompletableFuture<Snapshot> pending = new CompletableFuture<>();
+        when(service.snapshot(anyBoolean())).thenReturn(pending);
+
+        menus.command(player, null);
+        click(player, MenuLayout.slot(Category.MINED));
+        assertEquals(Route.Mode.PERSONAL_CATEGORY, holder(player).route().mode());
+        assertNotNull(holder(player).action(MenuLayout.SLOT_PRIMARY_ACTION));
+        verify(holder(player).getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_PRIMARY_ACTION),
+                argThat(item -> item != null && item.getType() == Material.PLAYER_HEAD));
+
+        // Once the lazy snapshot resolves, the button stays present and clickable with updated data.
+        Snapshot snapshot = Snapshot.aggregate(profiles, List.of());
+        pending.complete(snapshot);
+        assertEquals(Route.Mode.PERSONAL_CATEGORY, holder(player).route().mode());
+        assertNotNull(holder(player).action(MenuLayout.SLOT_PRIMARY_ACTION));
+        verify(holder(player).getInventory(), atLeastOnce()).setItem(eq(MenuLayout.SLOT_PRIMARY_ACTION),
+                argThat(item -> item != null && item.getType() == Material.PLAYER_HEAD));
+
+        Route personalRoute = holder(player).route();
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        assertEquals(Category.MINED, holder(player).route().category());
+
+        // Back from CATEGORY_RANKING returns directly to the originating PERSONAL_CATEGORY route.
+        click(player, MenuLayout.SLOT_BACK);
+        assertEquals(personalRoute, holder(player).route());
+
+        // Re-open CATEGORY_RANKING and switch to SERVER_CATEGORY via slot 51; Back returns to SERVER (no ping-pong).
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.CATEGORY_RANKING, holder(player).route().mode());
+        click(player, MenuLayout.SLOT_PRIMARY_ACTION);
+        assertEquals(Route.Mode.SERVER_CATEGORY, holder(player).route().mode());
+        click(player, MenuLayout.SLOT_BACK);
+        assertEquals(Route.Mode.SERVER, holder(player).route().mode());
+    }
 }

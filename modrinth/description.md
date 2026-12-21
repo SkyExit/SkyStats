@@ -8,7 +8,7 @@ Open a category or an individual statistic to compare your values with server to
 
 ## Leaderboards and medals
 
-Server leaderboards include known players with saved statistics, including offline players. See the top three and your own position at a glance, then open the full leaderboard for any statistic—or switch any server category to its **Player ranking** leaderboard to see who leads overall in blocks mined, entities killed, distance traveled, play time and more. Select a ranked player to open their statistics.
+Server leaderboards include known players with saved statistics, including offline players. See the top three and your own position at a glance, then open the full leaderboard for any statistic—or switch any category to its **Player ranking** leaderboard to see who leads overall in blocks mined, entities killed, distance traveled, play time and more. Select a ranked player to open their statistics.
 
 The top three ranks with positive values earn gold, silver or bronze medals. Ties share a rank, so a tie for first produces ranks `1, 1, 3`. The server's medal ranking shows each player's total and their breakdown by tier. Select a player there to see the individual statistics behind their medals. Use Back to return to the same ranking page.
 
